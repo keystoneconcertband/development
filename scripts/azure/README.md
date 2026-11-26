@@ -104,3 +104,15 @@ php scripts/sync_exchange_contacts.php --dry-run
 # Sync all existing active members to Microsoft 365 Contacts in batches of 25
 php scripts/sync_exchange_contacts.php
 ```
+
+### To see exactly who was added vs. who already existed:
+In the Azure Portal, go to your Automation Account.
+Go to Process Automation > Jobs.
+Click on the job that just ran.
+Click the Output tab.
+
+The runbook logs an itemized status for every contact:
+
+Newly Created: Created MailContact: John Doe <musician@example.com> (Alias: john_doe_a1b2c3)
+Already Exists as a Contact: MailContact already exists for jane@example.com (Jane Doe); skipping creation.
+Already Exists as an M365 Mailbox/Group: Skipping add for info@keystoneconcertband.com: address already exists in Exchange as UserMailbox.
