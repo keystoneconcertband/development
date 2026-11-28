@@ -153,8 +153,10 @@ class KcbBase
      */
     public static function getBandDirectorEmail()
     {
-        return getenv('APPSETTING_BAND_DIRECTOR_EMAIL')
-            ?: (getenv('BAND_DIRECTOR_EMAIL') ?: 'kcbmaestro@hotmail.com');
+        // Temporarily disabled for testing
+        return '';
+        // return getenv('APPSETTING_BAND_DIRECTOR_EMAIL')
+        //     ?: (getenv('BAND_DIRECTOR_EMAIL') ?: 'kcbmaestro@hotmail.com');
     }
 
     /**
