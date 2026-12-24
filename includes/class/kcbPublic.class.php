@@ -267,7 +267,6 @@ class KCBPublic
         }
 
         $phoneHtml = "<span style='color:#64748b;'>Not Provided</span>";
-        $formattedPhoneSafe = '';
         if ($rawPhone !== '') {
             $phoneDigits = preg_replace('/\D/', '', $rawPhone);
             if (strlen($phoneDigits) === 11 && $phoneDigits[0] === '1') {
@@ -277,7 +276,6 @@ class KCBPublic
                 ? '(' . substr($phoneDigits, 0, 3) . ') ' . substr($phoneDigits, 3, 3) . '-' . substr($phoneDigits, 6, 4)
                 : $rawPhone;
             $safePhone = htmlspecialchars($formattedPhone, ENT_QUOTES, 'UTF-8');
-            $formattedPhoneSafe = $safePhone;
             if ($phoneDigits !== '') {
                 $safeTel = htmlspecialchars($phoneDigits, ENT_QUOTES, 'UTF-8');
                 $phoneHtml = "<a href='tel:{$safeTel}' style='color:#0f172a;text-decoration:none;'>{$safePhone}</a>";
@@ -322,10 +320,6 @@ class KCBPublic
             $replyHintHtml = "Hit <strong>Reply</strong> in your email client to respond directly to {$safeReplyEmail}.<br>";
         }
 
-        $callMultiplierUrl = 'https://www.callmultiplier.com/login.php';
-        $callMultiplierPhoneSuffix = $formattedPhoneSafe !== '' ? " ({$formattedPhoneSafe})" : '';
-        $callMultiplierNoteHtml = "CallMultiplier does not provide a public self-serve API for syncing texting contacts. Once accepted, add <strong>{$safeName}</strong>{$callMultiplierPhoneSuffix} manually at <a href='{$callMultiplierUrl}' style='color:#92400e;font-weight:600;text-decoration:underline;'>CallMultiplier</a>.";
-
         $preheader = htmlspecialchars("New KCB join request from {$displayName} ({$instrumentsSummary}, {$playLengthText}).", ENT_QUOTES, 'UTF-8');
 
         $message = "<!DOCTYPE html>
@@ -357,7 +351,7 @@ class KCBPublic
                     <tr>
                         <td style='padding:24px 28px;'>
                             <p style='margin:0 0 18px 0;font-size:14px;line-height:1.5;color:#475569;'>
-                                A musician submitted a request to join the Keystone Concert Band and has been added to the Pending Members queue.
+                                A request to join the Keystone Concert Band has been added to the Pending Members queue.
                             </p>
                             <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;'>
                                 <tr>
@@ -389,13 +383,8 @@ class KCBPublic
                                 {$commentsHtml}
                             </div>
 
-                            <div style='margin-top:14px;padding:12px 16px;background-color:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:13px;line-height:1.5;color:#78350f;'>
-                                <strong style='display:block;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#92400e;margin-bottom:4px;'>CallMultiplier Text Alerts</strong>
-                                {$callMultiplierNoteHtml}
-                            </div>
-
                             <div style='margin-top:24px;'>
-                                {$replyButtonHtml}<a href='{$pendingUrl}' style='display:inline-block;background-color:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:6px;margin-right:10px;margin-bottom:8px;'>Review Pending Members</a><a href='{$callMultiplierUrl}' style='display:inline-block;background-color:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:6px;margin-bottom:8px;'>Open CallMultiplier</a>
+                                {$replyButtonHtml}<a href='{$pendingUrl}' style='display:inline-block;background-color:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:6px;margin-bottom:8px;'>Review Pending Members</a>
                             </div>
                         </td>
                     </tr>
