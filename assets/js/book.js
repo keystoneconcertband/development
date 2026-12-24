@@ -33,6 +33,7 @@ function submitForm() {
       }
     })
     .catch((xhr) => {
+      shakeForm(form);
       showAlert('#formAlert', false, 'Oops! An error occurred processing the form. Please try again later.');
       console.log(xhr);
     });
@@ -43,5 +44,5 @@ function formSuccess() {
   if (form) {
     form.reset();
   }
-    showAlert('#formAlert', true, "Thanks for submitting your information. We will reply back shortly.");
+  showAlert('#formAlert', true, 'Thanks for submitting your information. We will reply shortly.');
 }
