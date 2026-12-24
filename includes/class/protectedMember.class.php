@@ -122,6 +122,13 @@ class ProtectedMember {
 									$mbrArray['lastName'] ?? '',
 									$updateUser
 								);
+								$this->sendAddedMemberWelcomeEmail(
+									$uid,
+									$mbrArray,
+									$emailChanges['added'],
+									$instrument,
+									$updateUser
+								);
 							}
 							else {
 								$this->getDb()->rollBackTransaction();
@@ -509,6 +516,93 @@ class ProtectedMember {
 			$this->exchangeContactService = new ExchangeContactService($this->getKcb(), $this->getDb());
 		}
 		return $this->exchangeContactService;
+	}
+
+	private function sendAddedMemberWelcomeEmail($uid, array $mbrArray, array $addedEmails, $rawInstruments, $addedByEmail) {
+		$validEmails = array_values(array_filter(array_map(function ($email) {
+			return trim((string)$email);
+		}, $addedEmails), function ($email) {
+			return $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+		}));
+
+		if (empty($validEmails)) {
+			return false;
+		}
+
+		$firstNameRaw = trim((string)($mbrArray['firstName'] ?? ''));
+		$lastNameRaw = trim((string)($mbrArray['lastName'] ?? ''));
+		$fullNameRaw = trim($firstNameRaw . ' ' . $lastNameRaw);
+		$firstName = htmlspecialchars($firstNameRaw !== '' ? $firstNameRaw : 'Musician', ENT_QUOTES, 'UTF-8');
+		$fullName = htmlspecialchars($fullNameRaw !== '' ? $fullNameRaw : ('Member #' . (int)$uid), ENT_QUOTES, 'UTF-8');
+
+		$baseUrl = KcbBase::getSiteBaseUrl();
+		$loginUrl = htmlspecialchars($baseUrl . '/members/reauth.php', ENT_QUOTES, 'UTF-8');
+		$myInfoUrl = htmlspecialchars($baseUrl . '/members/myInfo.php', ENT_QUOTES, 'UTF-8');
+		$siteGuideHtml = KcbBase::buildBandSiteOverviewHtml($baseUrl);
+
+		$instrumentLabels = [];
+		$instrumentMap = $this->getDb()->getInstrumentDisplayMap();
+		foreach ((array)$rawInstruments as $code) {
+			$code = trim((string)$code);
+			if ($code !== '') {
+				$instrumentLabels[] = $instrumentMap[$code] ?? $code;
+			}
+		}
+
+		$emailHtml = implode(', ', array_map(function ($addr) {
+			$safe = htmlspecialchars($addr, ENT_QUOTES, 'UTF-8');
+			return "<a href='mailto:{$safe}' style='color:#008cba;text-decoration:none;'>{$safe}</a>";
+		}, $validEmails));
+
+		$phoneDigits = preg_replace('/\D/', '', (string)($mbrArray['text'] ?? ''));
+		if (strlen($phoneDigits) === 11 && $phoneDigits[0] === '1') {
+			$phoneDigits = substr($phoneDigits, 1);
+		}
+		$phoneDisplay = strlen($phoneDigits) === 10
+			? '(' . substr($phoneDigits, 0, 3) . ') ' . substr($phoneDigits, 3, 3) . '-' . substr($phoneDigits, 6, 4)
+			: trim((string)($mbrArray['text'] ?? ''));
+		$phoneHtml = $phoneDisplay !== ''
+			? htmlspecialchars($phoneDisplay, ENT_QUOTES, 'UTF-8')
+			: '<em>Not provided</em>';
+
+		$instrHtml = !empty($instrumentLabels)
+			? htmlspecialchars(implode(', ', $instrumentLabels), ENT_QUOTES, 'UTF-8')
+			: '<em>Not specified</em>';
+
+		$subject = 'Welcome to Keystone Concert Band - Your Member Account Has Been Added';
+		$body = "<p>Hi <strong>{$firstName}</strong>,</p>"
+			. "<p>Welcome to the Keystone Concert Band! An officer has added you as an active member on the Keystone Concert Band website.</p>"
+			. "<p>You now have full access to the Member Area, where you can review your profile details, browse the music library, and view the member directory.</p>"
+			. "<p style='margin: 20px 0;'>"
+			. "<a href='{$loginUrl}' style='display:inline-block;padding:12px 22px;background-color:#008cba;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;'>Sign In to Member Area</a>"
+			. "</p>"
+			. "<div style='margin:18px 0;padding:14px 18px;background-color:#ffffff;border:1px solid #dee2e6;border-radius:4px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;'>"
+			. "<div style='font-weight:bold;color:#333;margin-bottom:6px;'>Account Summary on File</div>"
+			. "<div><strong>Name:</strong> {$fullName}</div>"
+			. "<div><strong>Email(s):</strong> {$emailHtml}</div>"
+			. "<div><strong>Cell Phone:</strong> {$phoneHtml}</div>"
+			. "<div><strong>Instrument(s):</strong> {$instrHtml}</div>"
+			. "<div style='margin-top:8px;font-size:13px;color:#666;'>Need to make a change? Visit <a href='{$myInfoUrl}'>My Info</a> after signing in to update your contact details, address, emergency contact, or roster display preference anytime.</div>"
+			. "</div>"
+			. $siteGuideHtml
+			. "<p>Thanks,<br>Keystone Concert Band</p>";
+
+		$ccAddresses = array_values(array_filter([
+			KcbBase::getWebmasterEmail(),
+			KcbBase::getBandDirectorEmail(),
+		]));
+
+		$sent = $this->getKcb()->sendEmail($validEmails, $body, $subject, true, $ccAddresses);
+		if (!$sent) {
+			$this->getKcb()->logError("New member account created, but welcome email failed to send", [
+				'uid'   => $uid,
+				'to'    => $validEmails,
+				'cc'    => $ccAddresses,
+				'actor' => $addedByEmail,
+			]);
+		}
+
+		return $sent;
 	}
 }
 ?>
