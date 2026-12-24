@@ -111,6 +111,7 @@ $pageTitle = $viewMode === 'admin'
                     <li>Click <strong>Activate</strong> on a new application to enable their account and email them a link to complete their missing details.</li>
                     <li>Members waiting to finish their profile show as <strong>Awaiting Member Info</strong>. Click <strong>Remind</strong> anytime, or let daily automated reminders run (first after 3 days, then every 7 days, up to 3 reminders).</li>
                     <li>Once submitted, their complete profile is emailed to the Webmaster and Band Director automatically. You can also click <strong>Edit / Complete</strong> to fill in details yourself.</li>
+                    <li><strong>CallMultiplier Text Alerts:</strong> CallMultiplier does not provide a public self-serve API to auto-sync texting contacts; manually add members with a cell number at <a href="https://www.callmultiplier.com/login.php" target="_blank" rel="noopener noreferrer">CallMultiplier</a>.</li>
                 </ol>
             </div>
 
