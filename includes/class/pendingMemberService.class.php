@@ -902,6 +902,13 @@ class PendingMemberService
             $contactNote = "Automated Microsoft 365 Contact sync failed ({$errDetail}). Please add the member's email address(es) manually.";
         }
 
+        $callMultiplierUrl = 'https://www.callmultiplier.com/login.php';
+        if ($normalized['text'] !== '') {
+            $callMultiplierNote = "<strong>CallMultiplier Text Alerts:</strong> CallMultiplier does not offer a public self-serve API to sync texting contacts automatically. Please add {$fullName} ({$cellFormatted}) manually at <a href='{$callMultiplierUrl}'>CallMultiplier</a>.";
+        } else {
+            $callMultiplierNote = "<strong>CallMultiplier Text Alerts:</strong> No cell phone number was provided. If adding a texting number later, add it manually at <a href='{$callMultiplierUrl}'>CallMultiplier</a>.";
+        }
+
         $subject = 'KCB Pending Member Info Submitted - ' . $normalized['firstName'] . ' ' . $normalized['lastName'];
         $body = "<p>A pending member has completed their onboarding information on the Keystone Concert Band website:</p>"
             . "<table cellpadding='8' cellspacing='0' border='1' style='border-collapse:collapse;border-color:#dee2e6;font-family:Arial,sans-serif;font-size:14px;'>"
@@ -915,7 +922,8 @@ class PendingMemberService
             . "<tr><th align='left' style='background:#f8f9fa;'>Instrument(s)</th><td>{$instrHtml}</td></tr>"
             . "<tr><th align='left' style='background:#f8f9fa;'>Submitted By</th><td>{$submittedBy} on {$submittedAt}</td></tr>"
             . "</table>"
-            . "<p style='margin-top:16px;color:#555;'>{$contactNote}</p>";
+            . "<p style='margin-top:16px;color:#555;'>{$contactNote}</p>"
+            . "<p style='margin-top:10px;padding:12px 14px;background:#fff8e1;border:1px solid #ffe082;border-left:4px solid #f59e0b;border-radius:4px;color:#4a3500;font-family:Arial,sans-serif;font-size:14px;'>{$callMultiplierNote}</p>";
 
         return $this->kcb->sendEmail(
             KcbBase::getWebmasterEmail(),
