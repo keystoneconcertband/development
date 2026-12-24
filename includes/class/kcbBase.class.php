@@ -64,16 +64,19 @@ class KcbBase
     public function logError($message, array $context = [])    { $this->logger->error($message, $context); }
     public function logCritical($message, array $context = []) { $this->logger->critical($message, $context); }
 
-    public function sendEmail($toAddress, $message, $title, $html = true, $ccAddress = null)
+    public function sendEmail($toAddress, $message, $title, $html = true, $ccAddress = null, $replyToAddress = null, $replyToName = '')
     {
         $toList = $this->parseEmailAddresses($toAddress);
         $ccList = $this->parseEmailAddresses($ccAddress);
+        $replyToList = $this->parseEmailAddresses($replyToAddress);
+        $safeReplyToName = trim((string)preg_replace('/[\r\n]+/', ' ', (string)$replyToName));
 
         if (empty($toList)) {
             $this->logger->error("Cannot send email: no valid recipient address provided", [
-                'to'      => $toAddress,
-                'cc'      => $ccAddress,
-                'subject' => $title,
+                'to'       => $toAddress,
+                'cc'       => $ccAddress,
+                'reply_to' => $replyToAddress,
+                'subject'  => $title,
             ]);
             return false;
         }
@@ -85,6 +88,9 @@ class KcbBase
             $logContext = ['to' => $toList, 'subject' => $title];
             if (!empty($ccList)) {
                 $logContext['cc'] = $ccList;
+            }
+            if (!empty($replyToList)) {
+                $logContext['reply_to'] = $replyToList;
             }
             $this->logger->info("Email sending simulated on localhost", $logContext);
             return true;
@@ -111,6 +117,9 @@ class KcbBase
             foreach ($ccList as $ccRecipient) {
                 $mail->addCC($ccRecipient);
             }
+            foreach ($replyToList as $replyRecipient) {
+                $mail->addReplyTo($replyRecipient, count($replyToList) === 1 ? $safeReplyToName : '');
+            }
 
             //Content
             $mail->isHTML($html);
@@ -122,14 +131,18 @@ class KcbBase
             if (!empty($ccList)) {
                 $logContext['cc'] = $ccList;
             }
+            if (!empty($replyToList)) {
+                $logContext['reply_to'] = $replyToList;
+            }
             $this->logger->info("Email dispatched successfully", $logContext);
             return true;
         } catch (Exception $e) {
             $this->logger->error("Message could not be sent. Mailer Error: {$mail->ErrorInfo}", [
-                'to'      => $toList,
-                'cc'      => $ccList,
-                'subject' => $title,
-                'error'   => $mail->ErrorInfo,
+                'to'       => $toList,
+                'cc'       => $ccList,
+                'reply_to' => $replyToList,
+                'subject'  => $title,
+                'error'    => $mail->ErrorInfo,
             ]);
             return false;
         }

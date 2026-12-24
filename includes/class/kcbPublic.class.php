@@ -80,7 +80,7 @@ class KCBPublic
                             'uid'   => $uid,
                         ]);
 
-                        $emailResponse = $this->processEmail($joinArray);
+                        $emailResponse = $this->processEmail($joinArray, $uid);
                         if ($emailResponse === "success") {
                             $response = "success";
                         } else {
@@ -244,39 +244,212 @@ class KCBPublic
         );
     }
 
-    private function processEmail($joinArray)
+    private function processEmail($joinArray, $uid = null)
     {
-        # Get server variables
-        $name = isset($joinArray["txtName"]) ? $joinArray["txtName"] : 'Not Provided';
-        $phone = empty($joinArray["txtPhone"]) ? "Not Provided" : $joinArray["txtPhone"];
-        $email = isset($joinArray["txtEmail"]) ? $joinArray["txtEmail"] : 'Not Provided';
-        $instruments = "Not Provided";
-        if (!empty($joinArray['chkInstrument'])) {
-            if (is_array($joinArray['chkInstrument'])) {
-                $instruments = implode(', ', $joinArray['chkInstrument']);
+        $rawName = trim((string)($joinArray['txtName'] ?? ''));
+        $rawPhone = trim((string)($joinArray['txtPhone'] ?? ''));
+        $rawEmail = trim((string)($joinArray['txtEmail'] ?? ''));
+        $rawPlayLength = trim((string)($joinArray['txtPlayLength'] ?? ''));
+        $rawComments = trim((string)($joinArray['txtComments'] ?? ''));
+
+        $displayName = $rawName !== '' ? $rawName : 'Not Provided';
+        $safeName = htmlspecialchars($displayName, ENT_QUOTES, 'UTF-8');
+
+        $validReplyEmail = ($rawEmail !== '' && filter_var($rawEmail, FILTER_VALIDATE_EMAIL) !== false)
+            ? $rawEmail
+            : null;
+        if ($validReplyEmail !== null) {
+            $safeEmail = htmlspecialchars($validReplyEmail, ENT_QUOTES, 'UTF-8');
+            $emailHtml = "<a href='mailto:{$safeEmail}' style='color:#008cba;text-decoration:none;font-weight:600;'>{$safeEmail}</a>";
+        } else {
+            $safeEmailRaw = htmlspecialchars($rawEmail !== '' ? $rawEmail : 'Not Provided', ENT_QUOTES, 'UTF-8');
+            $emailHtml = "<span style='color:#64748b;'>{$safeEmailRaw}</span>";
+        }
+
+        $phoneHtml = "<span style='color:#64748b;'>Not Provided</span>";
+        if ($rawPhone !== '') {
+            $phoneDigits = preg_replace('/\D/', '', $rawPhone);
+            if (strlen($phoneDigits) === 11 && $phoneDigits[0] === '1') {
+                $phoneDigits = substr($phoneDigits, 1);
+            }
+            $formattedPhone = strlen($phoneDigits) === 10
+                ? '(' . substr($phoneDigits, 0, 3) . ') ' . substr($phoneDigits, 3, 3) . '-' . substr($phoneDigits, 6, 4)
+                : $rawPhone;
+            $safePhone = htmlspecialchars($formattedPhone, ENT_QUOTES, 'UTF-8');
+            if ($phoneDigits !== '') {
+                $safeTel = htmlspecialchars($phoneDigits, ENT_QUOTES, 'UTF-8');
+                $phoneHtml = "<a href='tel:{$safeTel}' style='color:#0f172a;text-decoration:none;'>{$safePhone}</a>";
             } else {
-                $instruments = (string)$joinArray['chkInstrument'];
+                $phoneHtml = $safePhone;
             }
         }
-        $playLength = isset($joinArray["txtPlayLength"]) ? $joinArray["txtPlayLength"] : 'Not Provided';
-        $comments = empty($joinArray["txtComments"]) ? "None provided" : $joinArray["txtComments"];
 
-        $message = "KCB Join Request Submitted<br>";
-        $message .= "<b>Name</b> " . $name . "<br>";
-        $message .= "<b>Phone</b> " . $phone . "<br>";
-        $message .= "<b>Email</b> " . $email . "<br>";
-        $message .= "<b>Instrument(s)</b> " . $instruments . "<br>";
-        $message .= "<b>Length of Play</b> " . $playLength . "<br>";
-        $message .= "<b>Comments</b> " . $comments;
+        $instrumentLabels = $this->formatJoinInstruments($joinArray['chkInstrument'] ?? []);
+        if (!empty($instrumentLabels)) {
+            $badges = array_map(function ($label) {
+                $safeLabel = htmlspecialchars($label, ENT_QUOTES, 'UTF-8');
+                return "<span style='display:inline-block;background-color:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:600;margin:2px 6px 2px 0;'>{$safeLabel}</span>";
+            }, $instrumentLabels);
+            $instrumentsHtml = implode('', $badges);
+            $instrumentsSummary = implode(', ', $instrumentLabels);
+        } else {
+            $instrumentsHtml = "<span style='color:#64748b;'>Not Provided</span>";
+            $instrumentsSummary = 'Not Provided';
+        }
 
-        # Send email
-        if ($this->kcb->sendEmail("webmaster@keystoneconcertband.com", $message, "KCB Join Request")) {
+        $playLengthText = $rawPlayLength !== '' ? $rawPlayLength : 'Not Provided';
+        $safePlayLength = htmlspecialchars($playLengthText, ENT_QUOTES, 'UTF-8');
+
+        $commentsHtml = $rawComments !== ''
+            ? "<div style='margin:0;color:#1e293b;font-size:14px;line-height:1.6;'>" . nl2br(htmlspecialchars($rawComments, ENT_QUOTES, 'UTF-8')) . "</div>"
+            : "<div style='margin:0;color:#64748b;font-style:italic;font-size:14px;'>None provided</div>";
+
+        $submittedAt = htmlspecialchars(date('M j, Y \a\t g:i A T'), ENT_QUOTES, 'UTF-8');
+        $uidBadgeHtml = ($uid !== null && (int)$uid > 0)
+            ? "<span style='display:inline-block;background-color:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.35);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;margin-left:8px;'>Pending ID #" . (int)$uid . "</span>"
+            : '';
+
+        $pendingUrl = htmlspecialchars(KcbBase::getSiteBaseUrl() . '/members/pendingMembers.php', ENT_QUOTES, 'UTF-8');
+        $replyButtonHtml = '';
+        $replyHintHtml = '';
+        if ($validReplyEmail !== null) {
+            $replySubject = rawurlencode('Re: Your Keystone Concert Band Join Request');
+            $replyHref = htmlspecialchars('mailto:' . $validReplyEmail . '?subject=' . $replySubject, ENT_QUOTES, 'UTF-8');
+            $replyButtonHtml = "<a href='{$replyHref}' style='display:inline-block;background-color:#008cba;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:11px 20px;border-radius:6px;margin-right:10px;margin-bottom:8px;'>Reply to Applicant</a>";
+            $safeReplyEmail = htmlspecialchars($validReplyEmail, ENT_QUOTES, 'UTF-8');
+            $replyHintHtml = "Hit <strong>Reply</strong> in your email client to respond directly to {$safeReplyEmail}.<br>";
+        }
+
+        $preheader = htmlspecialchars("New KCB join request from {$displayName} ({$instrumentsSummary}, {$playLengthText}).", ENT_QUOTES, 'UTF-8');
+
+        $message = "<!DOCTYPE html>
+<html lang='en'>
+<head>
+    <meta charset='utf-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+    <title>KCB Join Request</title>
+</head>
+<body style='margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-font-smoothing:antialiased;'>
+    <div style='display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;'>{$preheader}</div>
+    <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='background-color:#f1f5f9;padding:28px 16px;'>
+        <tr>
+            <td align='center'>
+                <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='max-width:620px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(15,23,42,0.06);'>
+                    <tr>
+                        <td style='background-color:#008cba;background-image:linear-gradient(135deg,#008cba 0%,#006687 100%);padding:26px 28px;color:#ffffff;'>
+                            <div style='font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#e0f2fe;margin-bottom:6px;'>
+                                Keystone Concert Band &bull; New Pending Member
+                            </div>
+                            <h1 style='margin:0 0 8px 0;font-size:22px;line-height:1.25;font-weight:700;color:#ffffff;'>
+                                {$safeName}
+                            </h1>
+                            <div style='font-size:13px;color:#e0f2fe;'>
+                                Submitted {$submittedAt}{$uidBadgeHtml}
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style='padding:24px 28px;'>
+                            <p style='margin:0 0 18px 0;font-size:14px;line-height:1.5;color:#475569;'>
+                                A musician submitted a request to join the Keystone Concert Band and has been added to the Pending Members queue.
+                            </p>
+                            <table role='presentation' width='100%' cellpadding='0' cellspacing='0' style='border-collapse:collapse;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;'>
+                                <tr>
+                                    <td style='width:34%;padding:12px 14px;background-color:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#475569;vertical-align:top;'>Name</td>
+                                    <td style='padding:12px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:600;color:#0f172a;vertical-align:top;'>{$safeName}</td>
+                                </tr>
+                                <tr>
+                                    <td style='padding:12px 14px;background-color:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#475569;vertical-align:top;'>Email</td>
+                                    <td style='padding:12px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;vertical-align:top;'>{$emailHtml}</td>
+                                </tr>
+                                <tr>
+                                    <td style='padding:12px 14px;background-color:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#475569;vertical-align:top;'>Phone</td>
+                                    <td style='padding:12px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;color:#0f172a;vertical-align:top;'>{$phoneHtml}</td>
+                                </tr>
+                                <tr>
+                                    <td style='padding:12px 14px;background-color:#f8fafc;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#475569;vertical-align:top;'>Instrument(s)</td>
+                                    <td style='padding:10px 14px;border-bottom:1px solid #e2e8f0;vertical-align:top;'>{$instrumentsHtml}</td>
+                                </tr>
+                                <tr>
+                                    <td style='padding:12px 14px;background-color:#f8fafc;font-size:13px;font-weight:600;color:#475569;vertical-align:top;'>Length of Play</td>
+                                    <td style='padding:12px 14px;font-size:14px;color:#0f172a;vertical-align:top;'>{$safePlayLength}</td>
+                                </tr>
+                            </table>
+
+                            <div style='margin-top:18px;padding:14px 16px;background-color:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #008cba;border-radius:6px;'>
+                                <div style='font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#475569;margin-bottom:6px;'>
+                                    Additional Comments / Questions
+                                </div>
+                                {$commentsHtml}
+                            </div>
+
+                            <div style='margin-top:24px;'>
+                                {$replyButtonHtml}<a href='{$pendingUrl}' style='display:inline-block;background-color:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;text-decoration:none;font-size:14px;font-weight:600;padding:10px 18px;border-radius:6px;margin-bottom:8px;'>Review Pending Members</a>
+                            </div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style='background-color:#f8fafc;padding:16px 28px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.5;color:#64748b;'>
+                            {$replyHintHtml}Sent automatically from the Keystone Concert Band Join Form.
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>";
+
+        $subject = $rawName !== ''
+            ? 'KCB Join Request - ' . preg_replace('/[\r\n]+/', ' ', $rawName)
+            : 'KCB Join Request';
+
+        if ($this->kcb->sendEmail(KcbBase::getWebmasterEmail(), $message, $subject, true, null, $validReplyEmail, $rawName)) {
             $response = "success";
         } else {
             $response = "Unable to save request. Please try again later.";
         }
 
         return $response;
+    }
+
+    private function formatJoinInstruments($rawInstruments)
+    {
+        if (empty($rawInstruments)) {
+            return [];
+        }
+
+        $items = is_array($rawInstruments) ? $rawInstruments : [(string)$rawInstruments];
+        $labels = [
+            'baritone'     => 'Baritone',
+            'bassClarinet' => 'Bass Clarinet',
+            'bassoon'      => 'Bassoon',
+            'clarinet'     => 'Clarinet',
+            'flute'        => 'Flute',
+            'frenchHorn'   => 'French Horn',
+            'oboe'         => 'Oboe',
+            'saxophone'    => 'Saxophone',
+            'trombone'     => 'Trombone',
+            'trumpet'      => 'Trumpet',
+            'tuba'         => 'Tuba',
+            'percussion'   => 'Percussion',
+        ];
+
+        $formatted = [];
+        foreach ($items as $item) {
+            $key = trim((string)$item);
+            if ($key === '') {
+                continue;
+            }
+            if (isset($labels[$key])) {
+                $formatted[] = $labels[$key];
+            } else {
+                $spaced = preg_replace('/(?<!^)([A-Z])/', ' $1', $key);
+                $formatted[] = ucwords(strtolower($spaced));
+            }
+        }
+
+        return array_values(array_unique($formatted));
     }
 
     private function processSpam($joinArray)
