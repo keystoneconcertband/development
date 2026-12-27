@@ -59,22 +59,27 @@ abstract class IntegrationTestCase extends TestCase
         $dbName = self::resolveEnv(['TEST_MYSQL_DATABASE', 'MYSQL_DATABASE'], 'kcb_test');
 
         $allowNonTestDb = getenv('KCB_ALLOW_NON_TEST_DB') === '1';
-        if (!$allowNonTestDb && !str_ends_with(strtolower($dbName), '_test')) {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbName) || (!$allowNonTestDb && !str_ends_with(strtolower($dbName), '_test'))) {
             self::$dbAvailable = false;
-            self::$dbSkipReason = "Refusing to reset non-test database '{$dbName}'. Set TEST_MYSQL_DATABASE (ending in _test) or KCB_ALLOW_NON_TEST_DB=1.";
+            self::$dbSkipReason = "Refusing to reset database '{$dbName}'. Set TEST_MYSQL_DATABASE to an alphanumeric name ending in _test (or KCB_ALLOW_NON_TEST_DB=1).";
             return;
         }
 
         try {
-            $serverDsn = "mysql:host={$host};port={$port};charset=utf8mb4";
-            $pdo = new PDO($serverDsn, $user, $pass, [
+            $pdoOptions = [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_TIMEOUT => 3,
-            ]);
-            $safeDb = str_replace('`', '``', $dbName);
-            $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-            $pdo->exec("USE `{$safeDb}`");
+            ];
+            if ($dbName === 'kcb_test') {
+                $serverDsn = "mysql:host={$host};port={$port};charset=utf8mb4";
+                $pdo = new PDO($serverDsn, $user, $pass, $pdoOptions);
+                $pdo->exec('CREATE DATABASE IF NOT EXISTS `kcb_test` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+                $pdo->exec('USE `kcb_test`');
+            } else {
+                $dbDsn = "mysql:host={$host};port={$port};dbname={$dbName};charset=utf8mb4";
+                $pdo = new PDO($dbDsn, $user, $pass, $pdoOptions);
+            }
 
             self::$pdo = $pdo;
             self::$dbAvailable = true;

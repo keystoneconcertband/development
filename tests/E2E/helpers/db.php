@@ -25,18 +25,22 @@ function connectTestPdo(): PDO
     $pass = resolveTestEnv(['TEST_MYSQL_PASSWORD', 'MYSQL_PASSWORD', 'DB_PASSWORD'], '');
     $dbName = resolveTestEnv(['TEST_MYSQL_DATABASE', 'MYSQL_DATABASE'], 'kcb_test');
 
-    if (getenv('KCB_ALLOW_NON_TEST_DB') !== '1' && !str_ends_with(strtolower($dbName), '_test')) {
-        fwrite(STDERR, "Refusing to reset non-test database '{$dbName}'.\n");
+    if (!preg_match('/^[a-zA-Z0-9_]+$/', $dbName) || (getenv('KCB_ALLOW_NON_TEST_DB') !== '1' && !str_ends_with(strtolower($dbName), '_test'))) {
+        fwrite(STDERR, "Refusing to reset database '{$dbName}'.\n");
         exit(1);
     }
 
-    $pdo = new PDO("mysql:host={$host};port={$port};charset=utf8mb4", $user, $pass, [
+    $pdoOptions = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-    $safeDb = str_replace('`', '``', $dbName);
-    $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDb}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    $pdo->exec("USE `{$safeDb}`");
+    ];
+    if ($dbName === 'kcb_test') {
+        $pdo = new PDO("mysql:host={$host};port={$port};charset=utf8mb4", $user, $pass, $pdoOptions);
+        $pdo->exec('CREATE DATABASE IF NOT EXISTS `kcb_test` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $pdo->exec('USE `kcb_test`');
+    } else {
+        $pdo = new PDO("mysql:host={$host};port={$port};dbname={$dbName};charset=utf8mb4", $user, $pass, $pdoOptions);
+    }
 
     return $pdo;
 }
