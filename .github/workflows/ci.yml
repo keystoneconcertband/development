@@ -68,11 +68,7 @@ jobs:
             ${{ runner.os }}-php-${{ matrix.php-version }}-composer-
 
       - name: Install Composer dependencies
-        run: |
-          composer install --prefer-dist --no-progress
-          if [ ! -x vendor/bin/phpunit ]; then
-            composer update phpunit/phpunit --with-all-dependencies --prefer-dist --no-progress
-          fi
+        run: composer install --prefer-dist --no-progress --no-interaction --no-plugins --no-scripts
 
       - name: Run PHP syntax lint
         run: composer run-script lint
@@ -120,7 +116,7 @@ jobs:
           coverage: none
 
       - name: Install Composer dependencies
-        run: composer install --no-dev --prefer-dist --no-progress
+        run: composer install --no-dev --prefer-dist --no-progress --no-interaction --no-plugins --no-scripts
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -131,11 +127,11 @@ jobs:
         working-directory: tests/E2E
         run: |
           if [ -f package-lock.json ]; then
-            npm ci
+            npm ci --ignore-scripts --no-audit --no-fund
           else
-            npm install --no-audit --no-fund
+            npm install --ignore-scripts --no-audit --no-fund
           fi
-          npx playwright install --with-deps chromium
+          ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run Playwright E2E Smoke Suite
         working-directory: tests/E2E

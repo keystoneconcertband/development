@@ -231,8 +231,8 @@ The repository includes three test layers configured via [composer.json](compose
 3. **Playwright E2E Smoke Tests (requires Node.js + Chromium)**:
    ```bash
    cd tests/E2E
-   npm install
-   npx playwright install chromium
+   npm install --ignore-scripts --no-audit --no-fund
+   ./node_modules/.bin/playwright install chromium
    TEST_MYSQL_HOST=127.0.0.1 TEST_MYSQL_USER=admin TEST_MYSQL_PASSWORD="your_password" TEST_MYSQL_DATABASE=kcb_test npm run test:e2e
    ```
 
