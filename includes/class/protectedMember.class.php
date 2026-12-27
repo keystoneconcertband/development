@@ -2,10 +2,12 @@
 // This class is for methods which must be protected, so use must have a valid session to run these queries
 // member is its parent
 require_once "member.class.php";
+require_once "exchangeContactService.class.php";
 	
 class ProtectedMember {
 	private $db;
 	private $kcb;
+	private $exchangeContactService;
 	
 	/* PUBLIC FUNCTIONS */
 	public function __construct() {			
@@ -101,16 +103,32 @@ class ProtectedMember {
 
 			try {
 				$this->getDb()->beginTransaction();
+				$emailChanges = ['added' => [], 'removed' => []];
 				
 				$uid = $this->getDb()->insertMember($mbrArray, $updateUser);
 				
 				if($uid !== 0) {
 					if($this->upsertAddress($uid, $mbrArray, $updateUser)) {
-						if($this->updateEmails($uid, $email, true, false)) {
+						if($this->updateEmails($uid, $email, true, false, $emailChanges, false)) {
 							if($this->updateInstruments($uid, $instrument)) {
 								$this->getDb()->executeTransaction();
 								MemberDB::clearPublicMembersCache();
 								$this->getKcb()->logNotice("New band member profile created", ['uid' => $uid, 'user' => $updateUser]);
+								$this->getExchangeContactService()->syncOrNotifyWebmaster(
+									$uid,
+									$emailChanges['added'],
+									[],
+									$mbrArray['firstName'] ?? '',
+									$mbrArray['lastName'] ?? '',
+									$updateUser
+								);
+								$this->sendAddedMemberWelcomeEmail(
+									$uid,
+									$mbrArray,
+									$emailChanges['added'],
+									$instrument,
+									$updateUser
+								);
 							}
 							else {
 								$this->getDb()->rollBackTransaction();
@@ -167,14 +185,27 @@ class ProtectedMember {
 			
 			try {
 				$this->getDb()->beginTransaction();
+				$emailChanges = ['added' => [], 'removed' => []];
 								
 				if($this->getDb()->updateMember($uid, $mbrArray, $updateUser)) {
 					if($this->upsertAddress($uid, $mbrArray, $updateUser)) {
-						if($this->updateEmails($uid, $email, true, false)) {
+						if($this->updateEmails($uid, $email, true, false, $emailChanges, false)) {
 							if($this->updateInstruments($uid, $instrument)) {
 								$this->getDb()->executeTransaction();
 								MemberDB::clearPublicMembersCache();
 								$this->getKcb()->logNotice("Band member profile updated", ['uid' => $uid, 'user' => $updateUser]);
+								$memberRecord = $this->getDb()->getMemberRecord($uid);
+								if (ExchangeContactService::isMemberActive($memberRecord)
+									&& (!empty($emailChanges['added']) || !empty($emailChanges['removed']))) {
+									$this->getExchangeContactService()->syncOrNotifyWebmaster(
+										$uid,
+										$emailChanges['added'],
+										$emailChanges['removed'],
+										$memberRecord['firstName'] ?? ($mbrArray['firstName'] ?? ''),
+										$memberRecord['lastName'] ?? ($mbrArray['lastName'] ?? ''),
+										$updateUser
+									);
+								}
 							}
 							else {
 								$this->getDb()->rollBackTransaction();
@@ -217,14 +248,29 @@ class ProtectedMember {
 		if ($this->validAdmin()) {
 			$retValue = "success";
 			$updateUser = $_SESSION["email"];
+			$memberRecord = $this->getDb()->getMemberRecord($uid);
+			$wasActive = ExchangeContactService::isMemberActive($memberRecord);
+			$activeEmails = $wasActive ? $this->getDb()->getActiveEmailList($uid) : [];
 			
 			try {
 				$this->getDb()->beginTransaction();
+				$emailChanges = ['added' => [], 'removed' => []];
 				
 				if($this->getDb()->removeMember($uid, $updateUser)) {
-					if($this->updateEmails($uid, array(), $deleteEmailAddress, false)) {
+					if($this->updateEmails($uid, array(), $deleteEmailAddress, false, $emailChanges, false)) {
 						$this->getDb()->executeTransaction();
 						MemberDB::clearPublicMembersCache();
+						$emailsToSync = $wasActive ? $activeEmails : [];
+						if (!empty($emailsToSync)) {
+							$this->getExchangeContactService()->syncOrNotifyWebmaster(
+								$uid,
+								[],
+								$emailsToSync,
+								$memberRecord['firstName'] ?? '',
+								$memberRecord['lastName'] ?? '',
+								$updateUser
+							);
+						}
 					}
 					else {
 						$this->getDb()->rollBackTransaction();
@@ -254,6 +300,19 @@ class ProtectedMember {
 		$retVal = $this->getDb()->reactivateMember($uid, $mbrArray, $updateUser);
 		
 		if($retVal) {
+			MemberDB::clearPublicMembersCache();
+			$memberRecord = $this->getDb()->getMemberRecord($uid);
+			$emailsToSync = $this->getDb()->getActiveEmailList($uid);
+			if (!empty($emailsToSync)) {
+				$this->getExchangeContactService()->syncOrNotifyWebmaster(
+					$uid,
+					$emailsToSync,
+					[],
+					$memberRecord['firstName'] ?? ($mbrArray['firstName'] ?? ''),
+					$memberRecord['lastName'] ?? ($mbrArray['lastName'] ?? ''),
+					$updateUser
+				);
+			}
 			return "success";
 		}
 		else {
@@ -291,20 +350,23 @@ class ProtectedMember {
 	}
 	
 	// TEST PENDING MEMBERS
-	private function updateEmails($uid, $emailArray, $delEmail, $pendingUser) {
-		$result = true;					
+	private function updateEmails($uid, $emailArray, $delEmail, $pendingUser, &$emailChanges = null, $sendNotificationEmails = true) {
+		$result = true;
+		$emailChanges = ['added' => [], 'removed' => []];
 		$emails = $this->getDb()->getEmailAddresses($uid);
 
 		// Convert array of arrays to single array this can handle	
 		$currEmails = array();
-		foreach($emails as $email) {
-			if($email['email_address'] !== '') {
-				$currEmails[] = $email['email_address'];
+		foreach((array)$emails as $email) {
+			$addr = trim((string)($email['email_address'] ?? ''));
+			if($addr !== '') {
+				$currEmails[] = $addr;
 			}
 		}
 		
 		$newEmails = array();
-		foreach($emailArray as $value) {
+		foreach((array)$emailArray as $value) {
+			$value = trim((string)$value);
 			if($value !== '') {
 				// Store email address in array		
 				$newEmails[] = $value;
@@ -313,12 +375,15 @@ class ProtectedMember {
 				// Otherwise if the user changed nothing, it wouldn't be added since it was already in the 
 				// database from their initial inquiry.					
 				if($pendingUser) {
-					try {
-						$this->kcb->sendEmail("webmaster@keystoneconcertband.com", "Add email: " . $value, "KCB Email Update [Pending]");
-					}
-					catch(Exception $e) {
-						$this->getKcb()->logMessage($e->getMessage());
-						return false;
+					$emailChanges['added'][] = $value;
+					if($sendNotificationEmails) {
+						try {
+							$this->kcb->sendEmail("webmaster@keystoneconcertband.com", "Add email: " . $value, "KCB Email Update [Pending]");
+						}
+						catch(Exception $e) {
+							$this->getKcb()->logMessage($e->getMessage());
+							return false;
+						}
 					}
 				}
 			}
@@ -335,7 +400,10 @@ class ProtectedMember {
 					try {
 						// Pending users were added above, so no need to re-add again.
 						if(!$pendingUser) {
-							$this->kcb->sendEmail('webmaster@keystoneconcertband.com','Add email: ' . $value, 'KCB Email Update [Add]');
+							$emailChanges['added'][] = $value;
+							if($sendNotificationEmails) {
+								$this->kcb->sendEmail('webmaster@keystoneconcertband.com','Add email: ' . $value, 'KCB Email Update [Add]');
+							}
 						}
 						$result = $this->getDb()->addEmail($value, $uid, $_SESSION["email"]);						
 					}
@@ -359,7 +427,10 @@ class ProtectedMember {
 							$result = $this->getDb()->deactivateEmail($value, $uid, $_SESSION["email"]);
 						}
 
-						$this->kcb->sendEmail("webmaster@keystoneconcertband.com", "Remove email: " . $value, "KCB Email Update [Remove]");
+						$emailChanges['removed'][] = $value;
+						if($sendNotificationEmails) {
+							$this->kcb->sendEmail("webmaster@keystoneconcertband.com", "Remove email: " . $value, "KCB Email Update [Remove]");
+						}
 					}
 					catch(Exception $e) {
 						$this->getKcb()->logMessage($e->getMessage());
@@ -438,6 +509,100 @@ class ProtectedMember {
 	
 	private function setKcb($kcb) {
 		$this->kcb = $kcb;
+	}
+
+	private function getExchangeContactService() {
+		if ($this->exchangeContactService === null) {
+			$this->exchangeContactService = new ExchangeContactService($this->getKcb(), $this->getDb());
+		}
+		return $this->exchangeContactService;
+	}
+
+	private function sendAddedMemberWelcomeEmail($uid, array $mbrArray, array $addedEmails, $rawInstruments, $addedByEmail) {
+		$validEmails = array_values(array_filter(array_map(function ($email) {
+			return trim((string)$email);
+		}, $addedEmails), function ($email) {
+			return $email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+		}));
+
+		if (empty($validEmails)) {
+			return false;
+		}
+
+		$firstNameRaw = trim((string)($mbrArray['firstName'] ?? ''));
+		$lastNameRaw = trim((string)($mbrArray['lastName'] ?? ''));
+		$fullNameRaw = trim($firstNameRaw . ' ' . $lastNameRaw);
+		$firstName = htmlspecialchars($firstNameRaw !== '' ? $firstNameRaw : 'Musician', ENT_QUOTES, 'UTF-8');
+		$fullName = htmlspecialchars($fullNameRaw !== '' ? $fullNameRaw : ('Member #' . (int)$uid), ENT_QUOTES, 'UTF-8');
+
+		$baseUrl = KcbBase::getSiteBaseUrl();
+		$loginUrl = htmlspecialchars($baseUrl . '/members/reauth.php', ENT_QUOTES, 'UTF-8');
+		$myInfoUrl = htmlspecialchars($baseUrl . '/members/myInfo.php', ENT_QUOTES, 'UTF-8');
+		$siteGuideHtml = KcbBase::buildBandSiteOverviewHtml($baseUrl);
+
+		$instrumentLabels = [];
+		$instrumentMap = $this->getDb()->getInstrumentDisplayMap();
+		foreach ((array)$rawInstruments as $code) {
+			$code = trim((string)$code);
+			if ($code !== '') {
+				$instrumentLabels[] = $instrumentMap[$code] ?? $code;
+			}
+		}
+
+		$emailHtml = implode(', ', array_map(function ($addr) {
+			$safe = htmlspecialchars($addr, ENT_QUOTES, 'UTF-8');
+			return "<a href='mailto:{$safe}' style='color:#008cba;text-decoration:none;'>{$safe}</a>";
+		}, $validEmails));
+
+		$phoneDigits = preg_replace('/\D/', '', (string)($mbrArray['text'] ?? ''));
+		if (strlen($phoneDigits) === 11 && $phoneDigits[0] === '1') {
+			$phoneDigits = substr($phoneDigits, 1);
+		}
+		$phoneDisplay = strlen($phoneDigits) === 10
+			? '(' . substr($phoneDigits, 0, 3) . ') ' . substr($phoneDigits, 3, 3) . '-' . substr($phoneDigits, 6, 4)
+			: trim((string)($mbrArray['text'] ?? ''));
+		$phoneHtml = $phoneDisplay !== ''
+			? htmlspecialchars($phoneDisplay, ENT_QUOTES, 'UTF-8')
+			: '<em>Not provided</em>';
+
+		$instrHtml = !empty($instrumentLabels)
+			? htmlspecialchars(implode(', ', $instrumentLabels), ENT_QUOTES, 'UTF-8')
+			: '<em>Not specified</em>';
+
+		$subject = 'Welcome to Keystone Concert Band - Your Member Account Has Been Added';
+		$body = "<p>Hi <strong>{$firstName}</strong>,</p>"
+			. "<p>Welcome to the Keystone Concert Band! An officer has added you as an active member on the Keystone Concert Band website.</p>"
+			. "<p>You now have full access to the Member Area, where you can review your profile details, browse the music library, and view the member directory.</p>"
+			. "<p style='margin: 20px 0;'>"
+			. "<a href='{$loginUrl}' style='display:inline-block;padding:12px 22px;background-color:#008cba;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;'>Sign In to Member Area</a>"
+			. "</p>"
+			. "<div style='margin:18px 0;padding:14px 18px;background-color:#ffffff;border:1px solid #dee2e6;border-radius:4px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;'>"
+			. "<div style='font-weight:bold;color:#333;margin-bottom:6px;'>Account Summary on File</div>"
+			. "<div><strong>Name:</strong> {$fullName}</div>"
+			. "<div><strong>Email(s):</strong> {$emailHtml}</div>"
+			. "<div><strong>Cell Phone:</strong> {$phoneHtml}</div>"
+			. "<div><strong>Instrument(s):</strong> {$instrHtml}</div>"
+			. "<div style='margin-top:8px;font-size:13px;color:#666;'>Need to make a change? Visit <a href='{$myInfoUrl}'>My Info</a> after signing in to update your contact details, address, emergency contact, or roster display preference anytime.</div>"
+			. "</div>"
+			. $siteGuideHtml
+			. "<p>Thanks,<br>Keystone Concert Band</p>";
+
+		$ccAddresses = array_values(array_filter([
+			KcbBase::getWebmasterEmail(),
+			KcbBase::getBandDirectorEmail(),
+		]));
+
+		$sent = $this->getKcb()->sendEmail($validEmails, $body, $subject, true, $ccAddresses);
+		if (!$sent) {
+			$this->getKcb()->logError("New member account created, but welcome email failed to send", [
+				'uid'   => $uid,
+				'to'    => $validEmails,
+				'cc'    => $ccAddresses,
+				'actor' => $addedByEmail,
+			]);
+		}
+
+		return $sent;
 	}
 }
 ?>

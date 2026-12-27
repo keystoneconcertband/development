@@ -37,16 +37,16 @@ $formCreatedAt = time();
                 <div class="page-header">
                     <h2 class="border-bottom">Book a concert</h2>
                 </div>
-                <p>The Keystone Concert Band plays a wide variety of music, and has performed in many different
-                    locations.
-                    We've played at the State Capitol, nursing homes, church picnics, community events, ice cream
-                    festivals,
-                    and even weddings, in addition to our regular public concerts. <br><br>
-                    For more information on booking the Keystone Concert Band for your event, contact us below using the
-                    form.
-                    Please keep in mind that it is best to contact us at least 3-6 months before your event,
-                    as we are filling dates as much as a year in advance.</p>
-                <h3 class="border-bottom">Contact Us</h3>
+                <p>The Keystone Concert Band plays a wide variety of music and has performed in many different
+                    locations—including the Pennsylvania State Capitol, retirement communities, church picnics,
+                    community events, ice cream festivals, and weddings—in addition to our regular public concert
+                    series.</p>
+                <p>For more information on booking the Keystone Concert Band for your event, please
+                    <a href="#contact-form">contact us using the form below</a> (you can also check our
+                    <a href="/concerts.php">concerts page</a> for existing dates). Keep in mind that it is best to
+                    reach out at least 3–6 months before your event, as our calendar often fills up to a year in
+                    advance.</p>
+                <h3 id="contact-form" class="border-bottom mt-4">Contact Us</h3>
                 <div id="formAlert" class="alert d-none alert-dismissible fade show" role="alert"></div>
                 <form class="row g-3" id="frmBook">
                     <div class="d-none" aria-hidden="true">
@@ -58,43 +58,45 @@ $formCreatedAt = time();
                     <input type="hidden" id="formCreatedAt" name="formCreatedAt" value="<?= htmlentities($formCreatedAt, ENT_QUOTES, 'UTF-8') ?>">
                     <input type="hidden" id="jsCheck" name="jsCheck" value="">
                     <div class="col-lg-12">
-                        If you are interested in booking the band, please fill out the form below with your contact
-                        information so we can get back to you.<br>
+                        If you are interested in booking the band, please share your contact information and event
+                        details below so we can get back to you.<br>
                         <em>Fields marked with an * are required.</em>
                     </div>
-                    <div class="col-lg-6">
+                    <div class="col-md-6 col-lg-4">
                         <div class="form-floating mb-3">
                             <input type="text" class="form-control" id="txtName" name="txtName" placeholder="Name"
-                                required="true">
+                                required>
                             <label for="txtName">* Name</label>
-                            <div class="invalid-feedback">Please enter a name</div>
+                            <div class="invalid-feedback">Please enter your name.</div>
                         </div>
                     </div>
-                    <div class="col-lg-6">
+                    <div class="col-md-6 col-lg-4">
                         <div class="form-floating mb-3">
                             <input type="tel" class="form-control" id="txtPhone" name="txtPhone"
-                                placeholder="Phone Number" minlength="10" maxlength="10" required="true">
-                            <label for="txtPhone">* Phone Number</label>
+                                placeholder="e.g., 717-555-1234" minlength="10" maxlength="20" required>
+                            <label for="txtPhone">* Phone Number (e.g., 717-555-1234)</label>
                             <div class="invalid-feedback">Sorry, that phone number is invalid. Please enter a valid
                                 10-digit phone number.</div>
                         </div>
                     </div>
-                    <div class="col-lg-6">
+                    <div class="col-md-12 col-lg-4">
                         <div class="form-floating mb-3">
                             <input type="email" class="form-control" id="txtEmail" name="txtEmail"
-                                placeholder="Email Address" required="true">
+                                placeholder="name@example.com" required>
                             <label for="txtEmail">* Email Address</label>
                             <div class="invalid-feedback">Sorry, that email address is invalid. Please enter a valid
                                 email address.</div>
                         </div>
                     </div>
                     <div class="col-lg-12">
-                        <label for="txtComments" class="form-label mt-4">* Booking Information</label>
-                        <textarea class="form-control" id="txtComments" name="txtComments" rows="3"
-                            required="true"></textarea>
+                        <label for="txtComments" class="form-label mt-2">* Booking Information</label>
+                        <textarea class="form-control" id="txtComments" name="txtComments" rows="4"
+                            placeholder="Please include your event date, start time, location/venue, whether it is indoor or outdoor, and any seating or rain-date details."
+                            required></textarea>
+                        <div class="invalid-feedback">Please share your event details (date, time, location, etc.).</div>
                     </div>
                     <div class="col-12">
-                        <button type="submit" class="btn btn-primary">Submit</button>
+                        <button type="submit" class="btn btn-primary">Send Booking Request</button>
                     </div>
                 </form>
             </div>

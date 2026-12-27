@@ -64,13 +64,35 @@ class KcbBase
     public function logError($message, array $context = [])    { $this->logger->error($message, $context); }
     public function logCritical($message, array $context = []) { $this->logger->critical($message, $context); }
 
-    public function sendEmail($toAddress, $message, $title, $html = true)
+    public function sendEmail($toAddress, $message, $title, $html = true, $ccAddress = null, $replyToAddress = null, $replyToName = '')
     {
+        $toList = $this->parseEmailAddresses($toAddress);
+        $ccList = $this->parseEmailAddresses($ccAddress);
+        $replyToList = $this->parseEmailAddresses($replyToAddress);
+        $safeReplyToName = trim((string)preg_replace('/[\r\n]+/', ' ', (string)$replyToName));
+
+        if (empty($toList)) {
+            $this->logger->error("Cannot send email: no valid recipient address provided", [
+                'to'       => $toAddress,
+                'cc'       => $ccAddress,
+                'reply_to' => $replyToAddress,
+                'subject'  => $title,
+            ]);
+            return false;
+        }
+
         $serverName = isset($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : '';
 
         // Can't email from localhost unless BREVO credentials are explicitly provided for testing
         if ($serverName === 'localhost' && empty(getenv('APPSETTING_BREVO_USERNAME'))) {
-            $this->logger->info("Email sending simulated on localhost", ['to' => $toAddress, 'subject' => $title]);
+            $logContext = ['to' => $toList, 'subject' => $title];
+            if (!empty($ccList)) {
+                $logContext['cc'] = $ccList;
+            }
+            if (!empty($replyToList)) {
+                $logContext['reply_to'] = $replyToList;
+            }
+            $this->logger->info("Email sending simulated on localhost", $logContext);
             return true;
         }
 
@@ -89,7 +111,15 @@ class KcbBase
 
             //Recipients
             $mail->setFrom('jonathang@keystoneconcertband.com', 'KCB Website');
-            $mail->addAddress($toAddress);
+            foreach ($toList as $recipient) {
+                $mail->addAddress($recipient);
+            }
+            foreach ($ccList as $ccRecipient) {
+                $mail->addCC($ccRecipient);
+            }
+            foreach ($replyToList as $replyRecipient) {
+                $mail->addReplyTo($replyRecipient, count($replyToList) === 1 ? $safeReplyToName : '');
+            }
 
             //Content
             $mail->isHTML($html);
@@ -97,16 +127,170 @@ class KcbBase
             $mail->Body    = $message;
 
             $mail->send();
-            $this->logger->info("Email dispatched successfully", ['to' => $toAddress, 'subject' => $title]);
+            $logContext = ['to' => $toList, 'subject' => $title];
+            if (!empty($ccList)) {
+                $logContext['cc'] = $ccList;
+            }
+            if (!empty($replyToList)) {
+                $logContext['reply_to'] = $replyToList;
+            }
+            $this->logger->info("Email dispatched successfully", $logContext);
             return true;
         } catch (Exception $e) {
             $this->logger->error("Message could not be sent. Mailer Error: {$mail->ErrorInfo}", [
-                'to'      => $toAddress,
-                'subject' => $title,
-                'error'   => $mail->ErrorInfo,
+                'to'       => $toList,
+                'cc'       => $ccList,
+                'reply_to' => $replyToList,
+                'subject'  => $title,
+                'error'    => $mail->ErrorInfo,
             ]);
             return false;
         }
+    }
+
+    /**
+     * Returns the configured webmaster email address.
+     *
+     * @return string
+     */
+    public static function getWebmasterEmail()
+    {
+        return getenv('APPSETTING_WEBMASTER_EMAIL')
+            ?: (getenv('WEBMASTER_EMAIL') ?: 'webmaster@keystoneconcertband.com');
+    }
+
+    /**
+     * Returns true only when executing on the main production site
+     * (www.keystoneconcertband.com / keystoneconcertband.com / webserver-prod),
+     * excluding dev.keystoneconcertband.com, localhost, and local CLI environments.
+     *
+     * @return bool
+     */
+    public static function isMainProductionSite()
+    {
+        $rawHost = $_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '');
+        $host = strtolower(trim((string)$rawHost));
+        if ($host !== '') {
+            $host = preg_replace('/:\d+$/', '', $host);
+            return in_array($host, ['www.keystoneconcertband.com', 'keystoneconcertband.com'], true);
+        }
+
+        // CLI / background execution fallback
+        $azureSiteName = strtolower(trim((string)(getenv('WEBSITE_SITE_NAME') ?: getenv('APPSETTING_WEBSITE_SITE_NAME'))));
+        if ($azureSiteName === 'webserver-prod') {
+            return true;
+        }
+        if ($azureSiteName === 'webserver-dev') {
+            return false;
+        }
+
+        $configuredUrl = getenv('APPSETTING_SITE_URL') ?: getenv('SITE_URL');
+        if (!empty($configuredUrl)) {
+            $parsedHost = strtolower((string)parse_url(trim((string)$configuredUrl), PHP_URL_HOST));
+            return in_array($parsedHost, ['www.keystoneconcertband.com', 'keystoneconcertband.com'], true);
+        }
+
+        return false;
+    }
+
+    /**
+     * Returns the configured band director email address on the main production site only.
+     * Returns an empty string on dev/staging/localhost testing environments.
+     *
+     * @return string
+     */
+    public static function getBandDirectorEmail()
+    {
+        if (!self::isMainProductionSite()) {
+            return '';
+        }
+
+        return getenv('APPSETTING_BAND_DIRECTOR_EMAIL')
+            ?: (getenv('BAND_DIRECTOR_EMAIL') ?: 'kcbmaestro@hotmail.com');
+    }
+
+    /**
+     * Renders the shared Keystone Concert Band website & rehearsal overview HTML block
+     * used in welcome/onboarding emails.
+     *
+     * @param string|null $baseUrl
+     * @return string
+     */
+    public static function buildBandSiteOverviewHtml($baseUrl = null)
+    {
+        $base = !empty($baseUrl) ? rtrim((string)$baseUrl, '/') : self::getSiteBaseUrl();
+        $homeUrl = htmlspecialchars($base . '/index.php', ENT_QUOTES, 'UTF-8');
+        $loginUrl = htmlspecialchars($base . '/members/reauth.php', ENT_QUOTES, 'UTF-8');
+        $overviewUrl = htmlspecialchars($base . '/members/index.php', ENT_QUOTES, 'UTF-8');
+        $myInfoUrl = htmlspecialchars($base . '/members/myInfo.php', ENT_QUOTES, 'UTF-8');
+        $rosterUrl = htmlspecialchars($base . '/members/currentMembers.php', ENT_QUOTES, 'UTF-8');
+        $musicUrl = htmlspecialchars($base . '/members/music.php', ENT_QUOTES, 'UTF-8');
+        $docsUrl = htmlspecialchars($base . '/members/documents.php', ENT_QUOTES, 'UTF-8');
+        $bylawsUrl = htmlspecialchars($base . '/assets/docs/KCB_Bylaws_2021.pdf', ENT_QUOTES, 'UTF-8');
+        $policiesUrl = htmlspecialchars($base . '/assets/docs/KCB_Policy_March_2023.pdf', ENT_QUOTES, 'UTF-8');
+        $concertsUrl = htmlspecialchars($base . '/concerts.php', ENT_QUOTES, 'UTF-8');
+
+        return "<div style='margin:24px 0;padding:16px 20px;background-color:#f8f9fa;border:1px solid #dee2e6;border-left:4px solid #008cba;border-radius:4px;font-family:Arial,sans-serif;font-size:14px;line-height:1.5;'>"
+            . "<h3 style='margin:0 0 10px 0;font-size:16px;color:#008cba;'>About the Keystone Concert Band Website</h3>"
+            . "<p style='margin:0 0 10px 0;'>Explore everything available in our Member Area on <a href='{$homeUrl}'>keystoneconcertband.com</a>:</p>"
+            . "<p style='margin:0 0 10px 0;'><strong>How Member Login Works:</strong> There is no password to remember—click <strong>Member Login</strong> in the top menu (or visit <a href='{$loginUrl}'>Member Login</a>) and enter your email address on file to receive a one-time login code.</p>"
+            . "<ul style='margin:0 0 12px 18px;padding:0;'>"
+            . "<li style='margin-bottom:6px;'><a href='{$myInfoUrl}'><strong>My Info</strong></a>: View or update your phone number, mailing address, email addresses, emergency contact, instruments, and public roster display preference anytime.</li>"
+            . "<li style='margin-bottom:6px;'><a href='{$rosterUrl}'><strong>Current Members</strong></a>: Member directory showing fellow musicians in the band.</li>"
+            . "<li style='margin-bottom:6px;'><a href='{$musicUrl}'><strong>Music Library</strong></a>: Browse pieces in the band library along with notes and reference links.</li>"
+            . "<li style='margin-bottom:6px;'><a href='{$docsUrl}'><strong>Band Documents</strong></a>: Access band files, including the <a href='{$bylawsUrl}'>KCB Bylaws</a> and <a href='{$policiesUrl}'>Band Policies</a>.</li>"
+            . "</ul>"
+            . "<p style='margin:0;color:#555;'><strong>Rehearsals:</strong> Wednesdays from 7:00 PM to 9:00 PM (early February through mid-December) in the community room at Good Shepherd Lutheran Church, 3700 Rutherford St., Harrisburg (Paxtang).</p>"
+            . "</div>";
+    }
+
+    /**
+     * Resolves the canonical base URL for links inside emails.
+     *
+     * @return string
+     */
+    public static function getSiteBaseUrl()
+    {
+        $configured = getenv('APPSETTING_SITE_URL') ?: getenv('SITE_URL');
+        if (!empty($configured)) {
+            return rtrim(trim((string)$configured), '/');
+        }
+
+        $host = $_SERVER['HTTP_HOST'] ?? ($_SERVER['SERVER_NAME'] ?? '');
+        $host = trim((string)$host);
+        if ($host !== '' && preg_match('/^[a-zA-Z0-9.-]+(:\d+)?$/', $host)) {
+            $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+                || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+                || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+            $scheme = $isHttps ? 'https' : 'http';
+            return $scheme . '://' . $host;
+        }
+
+        return 'https://www.keystoneconcertband.com';
+    }
+
+    /**
+     * Normalizes a single email string, comma-separated list, or array into unique valid addresses.
+     *
+     * @param string|array|null $addresses
+     * @return array
+     */
+    private function parseEmailAddresses($addresses)
+    {
+        if (empty($addresses)) {
+            return [];
+        }
+
+        $rawItems = is_array($addresses) ? $addresses : preg_split('/[,;]+/', (string)$addresses);
+        $valid = [];
+        foreach ($rawItems as $item) {
+            $email = trim((string)$item);
+            if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+                $valid[strtolower($email)] = $email;
+            }
+        }
+
+        return array_values($valid);
     }
 
     private function defaultSettings($showErrors)

@@ -14,47 +14,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	$book = new KCBPublic();
 	$response = $book->validateFormSubmission($_REQUEST, 'book_csrf_token');
 
-	if($response === "") {
-		if(!isset($_REQUEST['txtName'])) {
+	if ($response === "") {
+		$name = trim((string)($_REQUEST['txtName'] ?? ''));
+		$phone = trim((string)($_REQUEST['txtPhone'] ?? ''));
+		$email = trim((string)($_REQUEST['txtEmail'] ?? ''));
+		$comments = trim((string)($_REQUEST['txtComments'] ?? ''));
+		$phoneDigits = preg_replace('/\D/', '', $phone);
+
+		if ($name === '') {
 			$response = "Name is required.";
-		}
-		elseif(isset($_REQUEST['txtPhone']) && $_REQUEST['txtPhone'] !== "" && strlen($_REQUEST['txtPhone']) < 10) {
-			$response = "Phone number must be 10 digits.";
-		}
-		elseif(!isset($_REQUEST['txtEmail'])) {
+		} elseif ($phone === '' || strlen($phoneDigits) < 10) {
+			$response = "Please enter a valid 10-digit phone number.";
+		} elseif ($email === '') {
 			$response = "Email is required.";
-		}
-		elseif(!isValidEmailAddress($_REQUEST['txtEmail'])) {
+		} elseif (!isValidEmailAddress($email)) {
 			$response = "Please enter a valid email address.";
-		}
-		elseif(!isset($_REQUEST['txtComments'])) {
-			$response = "Comments are required.";
+		} elseif ($comments === '') {
+			$response = "Booking information is required.";
 		}
 	}
 
-	if($response === "") {
-		# Get server variables
-		$kcb = new KcbBase();
-		$name = isset($_REQUEST["txtName"]) ? $_REQUEST["txtName"] : "";
-		$phone = isset($_REQUEST["txtPhone"]) ? $_REQUEST["txtPhone"] : "Not Provided";
-		$email = isset($_REQUEST["txtEmail"]) ? $_REQUEST["txtEmail"] : "";
-		$comments = isset($_REQUEST["txtComments"]) ? $_REQUEST["txtComments"] : "";
-
-		$message = "Booking Request Submitted<br>";
-		$message .= "<b>Name</b> " . $name . "<br>";
-		$message .= "<b>Phone</b> " . $phone . "<br>";
-		$message .= "<b>Email</b> " . $email . "<br>";
-		$message .= "<b>Comments</b> " . $comments;
-
-		# Send email
-		if($kcb->sendEmail("webmaster@keystoneconcertband.com", $message, "KCB Booking Request")) {
-			$kcb->logInfo("Public booking request submitted successfully", ['name' => $name, 'email' => $email]);
-			$response = "success";
-		}
-		else {
-			$kcb->logError("Public booking request email failed to send", ['name' => $name, 'email' => $email]);
-			$response = "Unable to send email. Please try again later.";
-		}
+	if ($response === "") {
+		$response = $book->sendBookingRequestEmail($_REQUEST);
 	}
 }
 else {
