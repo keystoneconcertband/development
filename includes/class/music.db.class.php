@@ -7,9 +7,9 @@ class MusicDB
     private $db;
 
     /* PUBLIC FUNCTIONS */
-    public function __construct()
+    public function __construct(?DB $db = null)
     {
-        $this->setDB(new Db());
+        $this->setDB($db ?? new DB());
     }
 
     /* Transactions */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace KCB\Tests\Integration;
 
 use KCBPublicDb;
+use KcbDatabase;
 use KcbLogger;
 use MemberDB;
 use PDO;
@@ -102,6 +103,8 @@ abstract class IntegrationTestCase extends TestCase
             $_ENV['MYSQL_SSL'] = 'false';
             $_ENV['CRON_SECRET'] = 'kcb-integration-cron-secret';
             $_ENV['APPSETTING_CRON_KEY'] = 'kcb-integration-cron-secret';
+
+            KcbDatabase::resetInstance();
         } catch (PDOException $e) {
             self::$dbAvailable = false;
             self::$dbSkipReason = 'Integration MySQL database not reachable: ' . $e->getMessage();
@@ -111,6 +114,7 @@ abstract class IntegrationTestCase extends TestCase
     public static function tearDownAfterClass(): void
     {
         self::stopTestServer();
+        KcbDatabase::resetInstance();
         self::$pdo = null;
 
         foreach (self::$originalEnv as $key => $val) {

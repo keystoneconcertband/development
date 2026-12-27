@@ -9,9 +9,9 @@ class KCBPublicDb
 
     private $db;
 
-    public function __construct()
+    public function __construct(?DB $db = null)
     {
-        $this->setDB(new Db());
+        $this->setDB($db ?? new DB());
     }
 
     /* Private functions */
