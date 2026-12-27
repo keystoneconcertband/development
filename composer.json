@@ -23,6 +23,12 @@
   "scripts": {
     "lint": "find . -maxdepth 4 -path ./vendor -prune -o -path ./pma -prune -o -name '*.php' -print0 | xargs -0 -n1 php -l",
     "test:unit": "phpunit --testsuite Unit",
+    "test:integration": "phpunit --testsuite Integration",
+    "test:all": [
+      "@lint",
+      "@test:unit",
+      "@test:integration"
+    ],
     "test": [
       "@lint",
       "@test:unit"

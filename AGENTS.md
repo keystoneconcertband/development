@@ -108,13 +108,13 @@ curl "http://localhost:8080/api/health.php"
 
 # Test daily log summary (dry-run without sending email)
 curl "http://localhost:8080/scripts/daily_log_summary.php?dry-run=1"
-docker exec -it kcb-lamp php /app/scripts/daily_log_summary.php --dry-run
+docker exec -it php85 php /app/scripts/daily_log_summary.php --dry-run
 
 # Test cron webhook endpoint
 curl "http://localhost:8080/api/cron/daily_log_summary.php?key=kcb-daily-summary-token"
 
 # Composer dependencies (run inside container or environment with PHP installed)
-docker exec -it kcb-lamp composer install
+docker exec -it php85 composer install
 composer validate --no-check-publish
 ```
 

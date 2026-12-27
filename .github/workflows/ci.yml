@@ -16,12 +16,26 @@ concurrency:
 
 jobs:
   php-checks:
-    name: PHP ${{ matrix.php-version }} Lint & Unit Tests
+    name: PHP ${{ matrix.php-version }} Lint, Unit & Integration Tests
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         php-version: ['8.2', '8.4']
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_test_password
+          MYSQL_DATABASE: kcb_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot_test_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
 
     steps:
       - name: Checkout repository
@@ -61,3 +75,12 @@ jobs:
 
       - name: Run PHPUnit Unit Suite
         run: composer run-script test:unit
+
+      - name: Run PHPUnit Integration Suite
+        env:
+          TEST_MYSQL_HOST: 127.0.0.1
+          TEST_MYSQL_PORT: '3306'
+          TEST_MYSQL_USER: root
+          TEST_MYSQL_PASSWORD: root_test_password
+          TEST_MYSQL_DATABASE: kcb_test
+        run: composer run-script test:integration
