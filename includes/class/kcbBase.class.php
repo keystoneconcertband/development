@@ -82,9 +82,11 @@ class KcbBase
         }
 
         $serverName = isset($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : '';
+        $isLocalLoopback = in_array($serverName, ['localhost', '127.0.0.1', '::1'], true);
+        $isTestEnv = strtolower((string)getenv('APP_ENV')) === 'testing' || (defined('KCB_TESTING') && KCB_TESTING === true);
 
-        // Can't email from localhost unless BREVO credentials are explicitly provided for testing
-        if ($serverName === 'localhost' && empty(getenv('APPSETTING_BREVO_USERNAME'))) {
+        // Simulate outbound email on localhost or test environments unless Brevo credentials are provided
+        if (($isLocalLoopback || $isTestEnv) && empty(getenv('APPSETTING_BREVO_USERNAME'))) {
             $logContext = ['to' => $toList, 'subject' => $title];
             if (!empty($ccList)) {
                 $logContext['cc'] = $ccList;
@@ -316,6 +318,9 @@ class KcbBase
      */
     private function registerGlobalHandlers()
     {
+        if (defined('KCB_TESTING') && KCB_TESTING === true) {
+            return;
+        }
         if (self::$handlersRegistered) {
             return;
         }
