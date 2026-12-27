@@ -8,7 +8,7 @@ This file provides a token-efficient, high-density architecture map and operatio
 
 | Layer | Technology | Details |
 | :--- | :--- | :--- |
-| **Runtime** | PHP 8.2+ (tested up to 8.5) | Procedural + OOP, PDO MySQL, strict UTF-8 |
+| **Runtime** | PHP 8.5 | Procedural + OOP, PDO MySQL, strict UTF-8 |
 | **Dependencies** | Composer | `monolog/monolog` (^3.7), `phpmailer/phpmailer` (^6.10) in `vendor/` |
 | **Frontend** | Bootstrap 5.3 + FontAwesome 6 | Bootswatch *Yeti* theme, responsive layout |
 | **Database** | MySQL / MariaDB | Configured via `includes/class/settings.ini.php` |
@@ -29,7 +29,7 @@ This file provides a token-efficient, high-density architecture map and operatio
 3. **Database Connections & Error Handling**:
    - Database layer lives in `includes/class/db.class.php` (used by `*.db.class.php`).
    - **Caution**: `new Db()` calls `die()` with an HTML dump on connection failure. For health checks, CLI utilities, or graceful failover, connect via raw `PDO` in a `try/catch` block.
-   - PHP 8.4/8.5 compatibility: Use `defined('Pdo\Mysql::ATTR_INIT_COMMAND') ? \Pdo\Mysql::ATTR_INIT_COMMAND : PDO::MYSQL_ATTR_INIT_COMMAND`.
+   - PHP 8.5 compatibility: Use `defined('Pdo\Mysql::ATTR_INIT_COMMAND') ? \Pdo\Mysql::ATTR_INIT_COMMAND : PDO::MYSQL_ATTR_INIT_COMMAND`.
    - **MySQL over SSL/TLS**: Configured via `includes/class/settings.ini.php` (`ssl=true`, `ssl_ca`, `ssl_verify`, `ssl_cert`, `ssl_key`) or environment variables (`MYSQL_SSL`, `MYSQL_SSL_CA`, etc.). Uses `defined('Pdo\Mysql::ATTR_SSL_*') ? \Pdo\Mysql::ATTR_SSL_* : PDO::MYSQL_ATTR_SSL_*`. If `ssl=true` without custom `ssl_ca`, auto-detects system CA bundle (`/etc/ssl/certs/ca-certificates.crt`).
 4. **Caching vs. Sessions**:
    - **Public Pages**: Do not call `session_start()` for anonymous visitors. Use `require_once __DIR__ . '/includes/public_cache.php'` to emit public edge cache headers (`max-age=3600`).
