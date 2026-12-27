@@ -14,11 +14,13 @@ class DailySummaryService
 {
     private $kcb;
     private $logger;
+    private $memberDb;
 
-    public function __construct()
+    public function __construct(?KcbBase $kcb = null, ?KcbLogger $logger = null, ?MemberDB $memberDb = null)
     {
-        $this->kcb = new KcbBase(false);
-        $this->logger = KcbLogger::getInstance();
+        $this->kcb = $kcb ?? new KcbBase(false);
+        $this->logger = $logger ?? KcbLogger::getInstance();
+        $this->memberDb = $memberDb;
     }
 
     /**
@@ -237,8 +239,11 @@ class DailySummaryService
         ];
 
         try {
-            require_once __DIR__ . '/member.db.class.php';
-            $memberDb = new MemberDB();
+            $memberDb = $this->memberDb;
+            if ($memberDb === null) {
+                require_once __DIR__ . '/member.db.class.php';
+                $memberDb = new MemberDB();
+            }
             $records = $memberDb->getDailyLoginStats($date);
             if (is_array($records)) {
                 $uniqueSuccessful = [];

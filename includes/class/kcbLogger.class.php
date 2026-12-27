@@ -51,8 +51,13 @@ class KcbLogger
      */
     private function __construct()
     {
-        $baseDir = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__, 2);
-        $this->logDir = rtrim($baseDir, '/') . '/logs/';
+        $configuredLogDir = defined('KCB_LOG_DIR') ? constant('KCB_LOG_DIR') : getenv('KCB_LOG_DIR');
+        if (is_string($configuredLogDir) && $configuredLogDir !== '') {
+            $this->logDir = rtrim($configuredLogDir, '/\\') . '/';
+        } else {
+            $baseDir = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__, 2);
+            $this->logDir = rtrim($baseDir, '/') . '/logs/';
+        }
 
         if (!is_dir($this->logDir)) {
             @mkdir($this->logDir, 0755, true);
@@ -300,9 +305,40 @@ class KcbLogger
      *
      * @return string
      */
+    /**
+     * Get the log directory path
+     *
+     * @return string
+     */
     public function getLogDir()
     {
         return $this->logDir;
+    }
+
+    /**
+     * Override the log directory and reinitialize Monolog (primarily for testing).
+     *
+     * @param string $dir
+     * @return void
+     */
+    public function setLogDir($dir)
+    {
+        $this->logDir = rtrim((string)$dir, '/\\') . '/';
+        if (!is_dir($this->logDir)) {
+            @mkdir($this->logDir, 0755, true);
+        }
+        $this->monolog = null;
+        $this->initMonologIfAvailable();
+    }
+
+    /**
+     * Reset singleton instance (primarily for testing).
+     *
+     * @return void
+     */
+    public static function resetInstance()
+    {
+        self::$instance = null;
     }
 
     /**

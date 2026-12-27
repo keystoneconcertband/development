@@ -316,6 +316,9 @@ class KcbBase
      */
     private function registerGlobalHandlers()
     {
+        if (defined('KCB_TESTING') && KCB_TESTING === true) {
+            return;
+        }
         if (self::$handlersRegistered) {
             return;
         }

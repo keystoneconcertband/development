@@ -12,10 +12,10 @@ class Member
     private $kcb;
 
     /* PUBLIC FUNCTIONS */
-    public function __construct($authReq, $startSession = true)
+    public function __construct($authReq, $startSession = true, ?KcbBase $kcb = null, ?MemberDB $db = null)
     {
-        $this->setKcb(new KcbBase($startSession));
-        $this->setDB(new MemberDB());
+        $this->setKcb($kcb ?? new KcbBase($startSession));
+        $this->setDB($db ?? new MemberDB());
 
         if ($authReq) {
             if (!$this->validSession()) {
@@ -31,7 +31,7 @@ class Member
 
     public function getIpAddress()
     {
-        return $_SERVER['REMOTE_ADDR'];
+        return $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
     }
 
     // Gets the members by instrument

@@ -7,11 +7,11 @@ class KCBPublic
     private $db;
     private $kcb;
 
-    public function __construct()
+    public function __construct(?KcbBase $kcb = null, ?KCBPublicDb $db = null)
     {
         // Anonymous read-only pages should not create a session, allowing HTTP caching.
-        $this->setKcb(new KcbBase(false));
-        $this->setDB(new KCBPublicDb());
+        $this->setKcb($kcb ?? new KcbBase(false));
+        $this->setDB($db ?? new KCBPublicDb());
     }
 
     public function getCurrentConcert()
