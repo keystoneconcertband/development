@@ -84,3 +84,73 @@ jobs:
           TEST_MYSQL_PASSWORD: root_test_password
           TEST_MYSQL_DATABASE: kcb_test
         run: composer run-script test:integration
+
+  e2e-smoke:
+    name: Playwright E2E Browser Smoke Tests
+    runs-on: ubuntu-latest
+    needs: php-checks
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_test_password
+          MYSQL_DATABASE: kcb_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot_test_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo, pdo_mysql, json, curl
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: |
+          composer install --prefer-dist --no-progress
+          if [ ! -x vendor/bin/phpunit ]; then
+            composer update phpunit/phpunit --with-all-dependencies --prefer-dist --no-progress
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Playwright & Chromium
+        working-directory: tests/E2E
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Smoke Suite
+        working-directory: tests/E2E
+        env:
+          TEST_MYSQL_HOST: 127.0.0.1
+          TEST_MYSQL_PORT: '3306'
+          TEST_MYSQL_USER: root
+          TEST_MYSQL_PASSWORD: root_test_password
+          TEST_MYSQL_DATABASE: kcb_test
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: tests/E2E/playwright-report/
+          retention-days: 7
