@@ -211,6 +211,35 @@ The `vendor/` directory is managed by Composer and should not be committed to Gi
 
 ---
 
+## Automated Testing
+
+The repository includes three test layers configured via [composer.json](composer.json), [phpunit.xml.dist](phpunit.xml.dist), and [tests/E2E](tests/E2E/playwright.config.js):
+
+1. **Syntax Lint & Unit Tests (No DB required)**:
+   ```bash
+   docker exec -w /app php85 composer run-script test
+   ```
+2. **Database & HTTP Integration Tests (uses an isolated `kcb_test` database)**:
+   ```bash
+   docker exec -w /app \
+     -e TEST_MYSQL_HOST=127.0.0.1 \
+     -e TEST_MYSQL_USER=admin \
+     -e TEST_MYSQL_PASSWORD="your_password" \
+     -e TEST_MYSQL_DATABASE=kcb_test \
+     php85 composer run-script test:all
+   ```
+3. **Playwright E2E Smoke Tests (requires Node.js + Chromium)**:
+   ```bash
+   cd tests/E2E
+   npm install
+   npx playwright install chromium
+   TEST_MYSQL_HOST=127.0.0.1 TEST_MYSQL_USER=admin TEST_MYSQL_PASSWORD="your_password" TEST_MYSQL_DATABASE=kcb_test npm run test:e2e
+   ```
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all three layers automatically on pull requests and pushes to `dev` and `main`.
+
+---
+
 ## Member Authentication & Login Flow
 
 The member portal uses a secure, passwordless authentication mechanism based on email One-Time Passcodes (OTP) and persistent "Remember Me" device recognition:

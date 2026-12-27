@@ -113,8 +113,14 @@ docker exec -it php85 php /app/scripts/daily_log_summary.php --dry-run
 # Test cron webhook endpoint
 curl "http://localhost:8080/api/cron/daily_log_summary.php?key=kcb-daily-summary-token"
 
-# Composer dependencies (run inside container or environment with PHP installed)
-docker exec -it php85 composer install
+# Composer dependencies and automated tests (run inside php85 container)
+docker exec -w /app php85 composer install
 composer validate --no-check-publish
+
+# Lint + Unit suite (no DB required)
+docker exec -w /app php85 composer run-script test
+
+# Lint + Unit + Integration suite (requires *_test DB)
+docker exec -w /app -e TEST_MYSQL_HOST=127.0.0.1 -e TEST_MYSQL_USER=admin -e TEST_MYSQL_PASSWORD="<pw>" -e TEST_MYSQL_DATABASE=kcb_test php85 composer run-script test:all
 ```
 
