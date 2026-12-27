@@ -11,9 +11,10 @@ test.describe('Public Booking & Join Forms', () => {
     await page.goto('/book.php');
     await expect(page.locator('#jsCheck')).toHaveValue('enabled');
 
-    // Empty submit triggers client-side alert
+    // Empty submit is blocked by HTML5 constraint validation before AJAX fires
     await page.locator('#frmBook button[type="submit"]').click();
-    await expect(page.locator('#formAlert')).toContainText('validation error');
+    expect(await page.locator('#frmBook').evaluate((form) => form.checkValidity())).toBe(false);
+    await expect(page.locator('#txtName:invalid')).toBeVisible();
 
     // Satisfy 3-second anti-bot elapsed check without waiting 3s in CI
     await page.evaluate(() => {
@@ -34,9 +35,10 @@ test.describe('Public Booking & Join Forms', () => {
     await page.goto('/join.php');
     await expect(page.locator('#jsCheck')).toHaveValue('enabled');
 
-    // Empty submit triggers client-side alert
+    // Empty submit is blocked by HTML5 constraint validation before AJAX fires
     await page.locator('#frmJoin button[type="submit"]').click();
-    await expect(page.locator('#formAlert')).toContainText('validation error');
+    expect(await page.locator('#frmJoin').evaluate((form) => form.checkValidity())).toBe(false);
+    await expect(page.locator('#txtName:invalid')).toBeVisible();
 
     await page.evaluate(() => {
       const ts = document.getElementById('formCreatedAt');

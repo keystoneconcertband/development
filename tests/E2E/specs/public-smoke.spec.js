@@ -34,21 +34,29 @@ test.describe('Public Pages & Asset Integrity Smoke Tests', () => {
       const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(response && response.status(), `Expected 200 on ${path}`).toBe(200);
 
-      // Verify local /assets/ stylesheets and scripts include SHA-384 SRI attributes
-      const missingSri = await page.evaluate(() => {
-        const els = [
-          ...document.querySelectorAll('link[rel="stylesheet"][href^="/assets/"]'),
-          ...document.querySelectorAll('script[src^="/assets/"]'),
-        ];
-        return els
-          .filter((el) => {
-            const integrity = el.getAttribute('integrity') || '';
-            return !integrity.startsWith('sha384-');
-          })
-          .map((el) => el.getAttribute('href') || el.getAttribute('src'));
+      // Verify local /assets/ scripts include SHA-384 SRI and stylesheets/scripts include ?v= cache-busting
+      const assetIssues = await page.evaluate(() => {
+        const issues = [];
+        document.querySelectorAll('link[rel="stylesheet"][href^="/assets/"]').forEach((el) => {
+          const href = el.getAttribute('href') || '';
+          if (!/\?v=\d+/.test(href)) {
+            issues.push(`missing ?v= on stylesheet ${href}`);
+          }
+        });
+        document.querySelectorAll('script[src^="/assets/"]').forEach((el) => {
+          const src = el.getAttribute('src') || '';
+          const integrity = el.getAttribute('integrity') || '';
+          if (!/\?v=\d+/.test(src)) {
+            issues.push(`missing ?v= on script ${src}`);
+          }
+          if (!integrity.startsWith('sha384-')) {
+            issues.push(`missing sha384 SRI on script ${src}`);
+          }
+        });
+        return issues;
       });
 
-      expect(missingSri, `Missing SHA-384 SRI on ${path}`).toEqual([]);
+      expect(assetIssues, `Asset cache-busting / SRI issues on ${path}`).toEqual([]);
       expect(pageErrors, `Uncaught JS errors on ${path}`).toEqual([]);
       expect(failedLocalRequests, `Failed local requests on ${path}`).toEqual([]);
 
