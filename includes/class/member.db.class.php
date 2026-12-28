@@ -8,9 +8,9 @@ class MemberDB
    private const ONBOARDING_SCHEMA_CACHE_KEY = 'kcb_pending_onboarding_schema_v1';
 
     /* PUBLIC FUNCTIONS */
-    public function __construct()
+    public function __construct(?DB $db = null)
     {
-        $this->setDB(new Db());
+        $this->setDB($db ?? new DB());
     }
 
     /**

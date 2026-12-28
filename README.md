@@ -70,7 +70,7 @@ Run the following command from the repository root to start the LAMP container:
 
 ```bash
 docker run -d \
-  --name kcb-lamp \
+  --name php85 \
   -p 8080:80 \
   -p 3306:3306 \
   -v "$(pwd)":/app \
@@ -82,7 +82,7 @@ docker run -d \
 > To explicitly set your MySQL administrative password upon first initialization, pass the `MYSQL_ADMIN_PASS` environment variable:
 > ```bash
 > docker run -d \
->   --name kcb-lamp \
+>   --name php85 \
 >   -p 8080:80 \
 >   -p 3306:3306 \
 >   -e MYSQL_ADMIN_PASS="your_password" \
@@ -90,7 +90,7 @@ docker run -d \
 >   -v kcb-mysql-data:/var/lib/mysql \
 >   mattrayner/lamp:latest
 > ```
-> If `MYSQL_ADMIN_PASS` is omitted, the container auto-generates a secure password on first boot. View it using `docker logs kcb-lamp`.
+> If `MYSQL_ADMIN_PASS` is omitted, the container auto-generates a secure password on first boot. View it using `docker logs php85`.
 
 #### Optional: Using Docker Compose
 Alternatively, you can manage the container with a `docker-compose.yml` file:
@@ -99,7 +99,7 @@ Alternatively, you can manage the container with a `docker-compose.yml` file:
 services:
   lamp:
     image: mattrayner/lamp:latest
-    container_name: kcb-lamp
+    container_name: php85
     ports:
       - "8080:80"
       - "3306:3306"
@@ -133,11 +133,11 @@ docker compose up -d
    ```
 3. **Database Creation**: Create the application database inside the container:
    ```bash
-   docker exec -it kcb-lamp mysql -uadmin -p -e "CREATE DATABASE IF NOT EXISTS kcb_prod;"
+   docker exec -it php85 mysql -uadmin -p -e "CREATE DATABASE IF NOT EXISTS kcb_prod;"
    ```
 4. **Database Import**: Import an existing SQL dump into `kcb_prod`:
    ```bash
-   docker exec -i kcb-lamp mysql -uadmin -p kcb_prod < path/to/dump.sql
+   docker exec -i php85 mysql -uadmin -p kcb_prod < path/to/dump.sql
    ```
 
 ---
@@ -160,22 +160,22 @@ docker compose up -d
 - **Lifecycle Commands**:
   ```bash
   # Stop container
-  docker stop kcb-lamp
+  docker stop php85
 
   # Start container
-  docker start kcb-lamp
+  docker start php85
 
   # View container logs (including initial MySQL credentials)
-  docker logs kcb-lamp
+  docker logs php85
 
   # Open an interactive Bash shell
-  docker exec -it kcb-lamp bash
+  docker exec -it php85 bash
   ```
 
 - **Managing Composer Dependencies**:
   ```bash
   # Run Composer install inside the container
-  docker exec -it kcb-lamp composer install
+  docker exec -it php85 composer install
   ```
 
 - **Testing the Daily Log Summary**:
@@ -192,7 +192,7 @@ docker compose up -d
     ```
   - Via Docker CLI:
     ```bash
-    docker exec -it kcb-lamp php /app/scripts/daily_log_summary.php --dry-run
+    docker exec -it php85 php /app/scripts/daily_log_summary.php --dry-run
     ```
 
 ---
@@ -208,6 +208,35 @@ composer install
 ```
 
 The `vendor/` directory is managed by Composer and should not be committed to Git.
+
+---
+
+## Automated Testing
+
+The repository includes three test layers configured via [composer.json](composer.json), [phpunit.xml.dist](phpunit.xml.dist), and [tests/E2E](tests/E2E/playwright.config.js):
+
+1. **Syntax Lint & Unit Tests (No DB required)**:
+   ```bash
+   docker exec -w /app php85 composer run-script test
+   ```
+2. **Database & HTTP Integration Tests (uses an isolated `kcb_test` database)**:
+   ```bash
+   docker exec -w /app \
+     -e TEST_MYSQL_HOST=127.0.0.1 \
+     -e TEST_MYSQL_USER=admin \
+     -e TEST_MYSQL_PASSWORD="your_password" \
+     -e TEST_MYSQL_DATABASE=kcb_test \
+     php85 composer run-script test:all
+   ```
+3. **Playwright E2E Smoke Tests (requires Node.js + Chromium)**:
+   ```bash
+   cd tests/E2E
+   npm ci --ignore-scripts --no-audit --no-fund
+   ./node_modules/.bin/playwright install chromium
+   TEST_MYSQL_HOST=127.0.0.1 TEST_MYSQL_USER=admin TEST_MYSQL_PASSWORD="your_password" TEST_MYSQL_DATABASE=kcb_test npm run test:e2e
+   ```
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all three layers automatically on pull requests and pushes to `dev` and `main`.
 
 ---
 
