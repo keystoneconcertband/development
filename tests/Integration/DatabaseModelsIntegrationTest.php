@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace KCB\Tests\Integration;
 
 use KCBPublicDb;
+use KcbDatabase;
 use MemberDB;
 use MusicDB;
+use DB;
 
 class DatabaseModelsIntegrationTest extends IntegrationTestCase
 {
@@ -102,5 +104,44 @@ class DatabaseModelsIntegrationTest extends IntegrationTestCase
         $this->assertNotNull($newUid);
         $this->assertSame(1, $musicDb->deleteMusic($newUid, 'admin@test.example'));
         $this->assertCount(1, $musicDb->getMusic());
+    }
+
+    public function testKcbDatabaseAndDbFacadeFeatures(): void
+    {
+        $kcbDb = KcbDatabase::getInstance();
+        $db = new DB();
+        $this->assertSame($kcbDb, $db->getDatabase());
+
+        // Schema introspection via DBAL SchemaManager
+        $this->assertTrue($db->hasColumn('kcb_members', 'UID'));
+        $this->assertTrue($db->hasColumn('kcb_members', 'firstName'));
+        $this->assertFalse($db->hasColumn('kcb_members', 'nonexistent_column_xyz'));
+
+        // Array IN (...) expansion via DBAL
+        $rows = $kcbDb->fetchAll(
+            'SELECT UID FROM kcb_members WHERE UID IN (:ids) ORDER BY UID',
+            ['ids' => [1, 2]]
+        );
+        $this->assertCount(2, $rows);
+
+        // CloseConnection() allows transparent reconnect on next query
+        $db->CloseConnection();
+        $this->assertSame(1, (int)$db->single('SELECT 1'));
+
+        // column() returns [] when no rows match
+        $this->assertSame([], $db->column('SELECT email_address FROM kcb_email_address WHERE member_uid = :uid', ['uid' => -1]));
+
+        // transactional() rolls back cleanly when an exception is thrown
+        $initialCount = (int)$kcbDb->fetchOne('SELECT COUNT(*) FROM lkp_music_genre');
+        try {
+            $kcbDb->transactional(function () use ($kcbDb): void {
+                $kcbDb->execute("INSERT INTO lkp_music_genre (genre, sort_order) VALUES ('TempRollbackGenre', 999)");
+                throw new \RuntimeException('Force rollback');
+            });
+            $this->fail('Expected RuntimeException to propagate');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Force rollback', $e->getMessage());
+        }
+        $this->assertSame($initialCount, (int)$kcbDb->fetchOne('SELECT COUNT(*) FROM lkp_music_genre'));
     }
 }
