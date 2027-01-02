@@ -74,4 +74,71 @@ class MemberApiAuthzTest extends IntegrationTestCase
         $this->assertIsArray($payload);
         $this->assertNotEmpty($payload);
     }
+
+    public function testAdminAddAndEditMemberRejectsDuplicateEmailAcrossAccounts(): void
+    {
+        $cookies = $this->loginAs('admin@test.example', 2);
+
+        $initialMembers = (int)self::$pdo->query('SELECT COUNT(*) FROM kcb_members')->fetchColumn();
+
+        // Adding a new member with an existing member's email (different casing) must fail without creating a duplicate
+        $dupAdd = $this->httpRequest('POST', '/members/api/members.php', [
+            'cookies' => $cookies,
+            'form' => [
+                'type' => 'add',
+                'firstName' => 'Duplicate',
+                'lastName' => 'Person',
+                'address1' => '999 Test Ave',
+                'city' => 'Mechanicsburg',
+                'zip' => '17055',
+                'email' => ['MUSICIAN@test.example'],
+                'instrument' => ['clarinet'],
+            ],
+        ]);
+        $this->assertSame(200, $dupAdd['status']);
+        $this->assertSame(
+            'The email address "MUSICIAN@test.example" is already associated with another member account.',
+            json_decode($dupAdd['body'], true)
+        );
+        $this->assertSame($initialMembers, (int)self::$pdo->query('SELECT COUNT(*) FROM kcb_members')->fetchColumn());
+
+        // Editing member 1 to use member 2's email must fail
+        $dupEdit = $this->httpRequest('POST', '/members/api/members.php', [
+            'cookies' => $cookies,
+            'form' => [
+                'type' => 'edit',
+                'uid' => '1',
+                'firstName' => 'Alex',
+                'lastName' => 'Musician',
+                'address1' => '100 Band Way',
+                'city' => 'Mechanicsburg',
+                'zip' => '17055',
+                'email' => ['admin@test.example'],
+                'instrument' => ['clarinet'],
+            ],
+        ]);
+        $this->assertSame(200, $dupEdit['status']);
+        $this->assertSame(
+            'The email address "admin@test.example" is already associated with another member account.',
+            json_decode($dupEdit['body'], true)
+        );
+
+        // Adding a member with a unique email succeeds
+        $validAdd = $this->httpRequest('POST', '/members/api/members.php', [
+            'cookies' => $cookies,
+            'form' => [
+                'type' => 'add',
+                'firstName' => 'Taylor',
+                'lastName' => 'Unique',
+                'address1' => '500 Band Way',
+                'city' => 'Mechanicsburg',
+                'zip' => '17055',
+                'email' => ['taylor.unique@test.example'],
+                'instrument' => ['flute'],
+            ],
+        ]);
+        $this->assertSame(200, $validAdd['status']);
+        $this->assertSame('success', json_decode($validAdd['body'], true));
+        $this->assertSame($initialMembers + 1, (int)self::$pdo->query('SELECT COUNT(*) FROM kcb_members')->fetchColumn());
+    }
 }

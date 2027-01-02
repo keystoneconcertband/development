@@ -140,10 +140,10 @@ class KCBPublicDb
 
     public function checkDupPendingUser($email)
     {
-        $this->getDb()->bind("email", $email);
+        $this->getDb()->bind("email", trim((string)$email));
         $result = $this->getDb()->query("SELECT email_address
                                       FROM kcb_email_address
-                                      WHERE email_address = :email");
+                                      WHERE LOWER(email_address) = LOWER(:email)");
         return !empty($result);
     }
 
