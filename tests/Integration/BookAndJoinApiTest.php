@@ -87,7 +87,7 @@ class BookAndJoinApiTest extends IntegrationTestCase
         $this->assertSame(0, (int)$row['disabled']);
         $this->assertSame(hash('sha256', 'dana.newcomer@test.example'), $row['email_hash']);
 
-        // Second submission with the same pending email is blocked as duplicate
+        // Second submission with the same pending email (case-insensitive) is blocked as duplicate
         $dupSubmit = $this->httpRequest('POST', '/api/join.php', [
             'cookies' => $formPage['cookies'],
             'form' => [
@@ -97,7 +97,7 @@ class BookAndJoinApiTest extends IntegrationTestCase
                 'formCreatedAt' => (string)(time() - 10),
                 'txtName' => 'Dana Newcomer',
                 'txtPhone' => '7175550155',
-                'txtEmail' => 'dana.newcomer@test.example',
+                'txtEmail' => 'DANA.NEWCOMER@TEST.EXAMPLE',
                 'txtPlayLength' => '6 years',
                 'chkInstrument' => ['clarinet'],
             ],

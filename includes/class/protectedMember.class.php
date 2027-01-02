@@ -10,10 +10,15 @@ class ProtectedMember {
 	private $exchangeContactService;
 	
 	/* PUBLIC FUNCTIONS */
-	public function __construct() {			
-		new Member(true);
-		$this->setKcb(new KcbBase());
-		$this->setDB(new MemberDB());
+	public function __construct(bool $authReq = true, ?KcbBase $kcb = null, ?MemberDB $db = null, ?ExchangeContactService $exchangeContactService = null) {
+		if ($authReq) {
+			new Member(true);
+		}
+		$this->setKcb($kcb ?? new KcbBase($authReq));
+		$this->setDB($db ?? new MemberDB());
+		if ($exchangeContactService !== null) {
+			$this->exchangeContactService = $exchangeContactService;
+		}
 	}
 	
 	// Gets the current member by email
@@ -90,15 +95,12 @@ class ProtectedMember {
 		if ($this->validAdmin()) {
 			$retValue = "success";
 			$updateUser = $_SESSION["email"];
-			$instrument = "";
-			$email = "";
-			
-			if(isset($_POST['instrument'])) {
-				$instrument = $mbrArray['instrument'];
-			}
-			
-			if(isset($_POST['email'])) {
-				$email = $mbrArray['email'];
+			$instrument = $mbrArray['instrument'] ?? "";
+			$email = $this->normalizeEmailList($mbrArray['email'] ?? []);
+
+			$conflictError = $this->rejectConflictingEmail($email, 0, 'add', $updateUser);
+			if ($conflictError !== null) {
+				return $conflictError;
 			}
 
 			try {
@@ -172,15 +174,12 @@ class ProtectedMember {
 		if(isset($_SESSION['email']) && $_SESSION['email'] !== '') {
 			$retValue = "success";
 			$updateUser = $_SESSION["email"];
-			$instrument = "";
-			$email = "";
-			
-			if(isset($_POST['instrument'])) {
-				$instrument = $mbrArray['instrument'];
-			}
-			
-			if(isset($_POST['email'])) {
-				$email = $mbrArray['email'];
+			$instrument = $mbrArray['instrument'] ?? "";
+			$email = $this->normalizeEmailList($mbrArray['email'] ?? []);
+
+			$conflictError = $this->rejectConflictingEmail($email, (int)$uid, 'update', $updateUser);
+			if ($conflictError !== null) {
+				return $conflictError;
 			}
 			
 			try {
@@ -297,6 +296,13 @@ class ProtectedMember {
 	
 	public function reactivateMember($uid, $mbrArray) {
 		$updateUser = $_SESSION["email"];
+		$email = $this->normalizeEmailList($mbrArray['email'] ?? []);
+
+		$conflictError = $this->rejectConflictingEmail($email, (int)$uid, 'reactivate', $updateUser);
+		if ($conflictError !== null) {
+			return $conflictError;
+		}
+
 		$retVal = $this->getDb()->reactivateMember($uid, $mbrArray, $updateUser);
 		
 		if($retVal) {
@@ -364,26 +370,20 @@ class ProtectedMember {
 			}
 		}
 		
-		$newEmails = array();
-		foreach((array)$emailArray as $value) {
-			$value = trim((string)$value);
-			if($value !== '') {
-				// Store email address in array		
-				$newEmails[] = $value;
-
-				// Whatever is passed in for pending users needs to be added to the email list.
-				// Otherwise if the user changed nothing, it wouldn't be added since it was already in the 
-				// database from their initial inquiry.					
-				if($pendingUser) {
-					$emailChanges['added'][] = $value;
-					if($sendNotificationEmails) {
-						try {
-							$this->kcb->sendEmail("webmaster@keystoneconcertband.com", "Add email: " . $value, "KCB Email Update [Pending]");
-						}
-						catch(Exception $e) {
-							$this->getKcb()->logMessage($e->getMessage());
-							return false;
-						}
+		$newEmails = $this->normalizeEmailList($emailArray);
+		foreach($newEmails as $value) {
+			// Whatever is passed in for pending users needs to be added to the email list.
+			// Otherwise if the user changed nothing, it wouldn't be added since it was already in the 
+			// database from their initial inquiry.					
+			if($pendingUser) {
+				$emailChanges['added'][] = $value;
+				if($sendNotificationEmails) {
+					try {
+						$this->kcb->sendEmail("webmaster@keystoneconcertband.com", "Add email: " . $value, "KCB Email Update [Pending]");
+					}
+					catch(Exception $e) {
+						$this->getKcb()->logMessage($e->getMessage());
+						return false;
 					}
 				}
 			}
@@ -496,6 +496,49 @@ class ProtectedMember {
 		return $result;
 	}
 	
+	/**
+	 * Normalizes and case-insensitively deduplicates a list of email addresses.
+	 *
+	 * @param mixed $rawEmails
+	 * @return array<int, string>
+	 */
+	private function normalizeEmailList($rawEmails) {
+		$deduped = [];
+		foreach ((array)$rawEmails as $rawEmail) {
+			$email = trim((string)$rawEmail);
+			if ($email !== '') {
+				$lower = strtolower($email);
+				if (!isset($deduped[$lower])) {
+					$deduped[$lower] = $email;
+				}
+			}
+		}
+		return array_values($deduped);
+	}
+
+	/**
+	 * Checks for any email already belonging to another member, logs a warning, and returns an error message.
+	 *
+	 * @param array<int, string> $emails
+	 * @param int $excludeUid
+	 * @param string $action
+	 * @param string $actor
+	 * @return string|null
+	 */
+	private function rejectConflictingEmail(array $emails, int $excludeUid, string $action, string $actor) {
+		foreach ($emails as $emailAddr) {
+			if ($this->getDb()->emailBelongsToOtherMember($emailAddr, $excludeUid)) {
+				$this->getKcb()->logWarning("Member {$action} rejected due to duplicate email", [
+					'uid'   => $excludeUid,
+					'email' => $emailAddr,
+					'user'  => $actor,
+				]);
+				return 'The email address "' . $emailAddr . '" is already associated with another member account.';
+			}
+		}
+		return null;
+	}
+
 	private function getDb() {
 		return $this->db;
 	}
